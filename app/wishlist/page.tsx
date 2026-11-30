@@ -2,18 +2,21 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ChevronRight, Heart, ShoppingBag, Trash2 } from 'lucide-react'
+import { ChevronRight, Heart, ShoppingBag, Trash2, Check } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
 import { ALL_PRODUCTS } from '@/lib/mock-data'
+import { useShop } from '@/context/ShopContext'
 
 export default function WishlistPage() {
-  // Mock: first 3 items are wishlisted
-  const [wishlistIds, setWishlistIds] = useState<string[]>(['1', '3', '6'])
+  const { wishlist: wishlistIds, toggleWishlist, addToCart } = useShop()
+  const [addedAll, setAddedAll] = useState(false)
 
   const wishlistItems = ALL_PRODUCTS.filter((p) => wishlistIds.includes(p.id))
 
-  const removeItem = (id: string) => {
-    setWishlistIds((prev) => prev.filter((i) => i !== id))
+  const handleAddAll = () => {
+    wishlistItems.forEach((p) => addToCart(p))
+    setAddedAll(true)
+    setTimeout(() => setAddedAll(false), 2000)
   }
 
   return (
@@ -48,8 +51,12 @@ export default function WishlistPage() {
             {/* Move all to cart */}
             <div className="flex items-center justify-between bg-white rounded-2xl p-4 shadow-card">
               <p className="text-sm text-gray-600">{wishlistItems.length} saved items</p>
-              <button className="btn-primary text-sm py-2.5">
-                <ShoppingBag size={15} /> Add All to Cart
+              <button
+                onClick={handleAddAll}
+                className="btn-primary text-sm py-2.5 inline-flex items-center gap-1.5"
+              >
+                {addedAll ? <Check size={15} /> : <ShoppingBag size={15} />}
+                {addedAll ? 'Added to Cart ✓' : 'Add All to Cart'}
               </button>
             </div>
 
@@ -58,7 +65,7 @@ export default function WishlistPage() {
                 <div key={product.id} className="relative">
                   <ProductCard product={product} />
                   <button
-                    onClick={() => removeItem(product.id)}
+                    onClick={() => toggleWishlist(product.id)}
                     className="absolute top-3 right-3 w-8 h-8 bg-red-500 text-white rounded-xl flex items-center justify-center shadow-md hover:bg-red-600 transition-colors z-10"
                     aria-label="Remove from wishlist"
                   >

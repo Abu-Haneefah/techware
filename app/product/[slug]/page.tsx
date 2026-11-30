@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -9,7 +9,22 @@ import {
   CheckCircle, Minus, Plus, MessageCircle, X
 } from 'lucide-react'
 import { getProductBySlug, getRelatedProducts } from '@/lib/mock-data'
+import { getLiveProductBySlug } from '@/lib/supabase-service'
 import ProductCard from '@/components/ui/ProductCard'
+import Product3DViewer, { type ModelType } from '@/components/3d/Product3DViewer'
+import { useShop } from '@/context/ShopContext'
+import { Sparkles, Eye as EyeIcon } from 'lucide-react'
+
+function getModelType(cat: string): ModelType {
+  const c = cat.toLowerCase()
+  if (c.includes('laptop')) return 'laptop-generic'
+  if (c.includes('keyboard')) return 'keyboard-generic'
+  if (c.includes('mice') || c.includes('mouse')) return 'mouse-generic'
+  if (c.includes('charger') || c.includes('power')) return 'charger-generic'
+  if (c.includes('earbud') || c.includes('headphone')) return 'earbuds-generic'
+  if (c.includes('case')) return 'phone-case-generic'
+  return 'laptop-generic'
+}
 
 function formatPrice(kobo: number) {
   return '₦' + (kobo / 100).toLocaleString('en-NG')
@@ -25,13 +40,30 @@ const MOCK_REVIEWS = [
 export default function ProductDetailPage() {
   const params = useParams()
   const slug = params.slug as string
-  const product = getProductBySlug(slug)
+  const [product, setProduct] = useState(getProductBySlug(slug))
+
+  useEffect(() => {
+    let mounted = true
+    if (slug) {
+      getLiveProductBySlug(slug).then((live) => {
+        if (mounted && live) {
+          setProduct(live)
+        }
+      })
+    }
+    return () => {
+      mounted = false
+    }
+  }, [slug])
 
   const [currentImage, setCurrentImage] = useState(0)
   const [quantity, setQuantity] = useState(1)
-  const [wishlisted, setWishlisted] = useState(false)
   const [activeTab, setActiveTab] = useState<'specs' | 'reviews' | 'warranty'>('specs')
   const [addedToCart, setAddedToCart] = useState(false)
+  const [viewMode, setViewMode] = useState<'photos' | '3d'>('photos')
+
+  const { addToCart, toggleWishlist, isInWishlist } = useShop()
+  const isWishlisted = product ? isInWishlist(product.id) : false
 
   if (!product) {
     return (
@@ -52,8 +84,11 @@ export default function ProductDetailPage() {
     : null
 
   const handleAddToCart = () => {
-    setAddedToCart(true)
-    setTimeout(() => setAddedToCart(false), 2500)
+    if (product) {
+      addToCart(product, quantity)
+      setAddedToCart(true)
+      setTimeout(() => setAddedToCart(false), 2500)
+    }
   }
 
   return (
@@ -83,64 +118,105 @@ export default function ProductDetailPage() {
 
             {/* Image gallery */}
             <div className="p-6 md:p-8 bg-gray-50 border-b lg:border-b-0 lg:border-r border-gray-100">
-              {/* Main image */}
-              <div className="relative rounded-2xl overflow-hidden bg-white aspect-square mb-4 shadow-sm group">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={product.images[currentImage]}
-                  alt={product.title}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-
-                {/* Nav arrows */}
-                {product.images.length > 1 && (
-                  <>
-                    <button
-                      onClick={() => setCurrentImage((i) => (i - 1 + product.images.length) % product.images.length)}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-xl shadow-md flex items-center justify-center hover:bg-white transition-colors opacity-0 group-hover:opacity-100"
-                    >
-                      <ChevronLeft size={18} />
-                    </button>
-                    <button
-                      onClick={() => setCurrentImage((i) => (i + 1) % product.images.length)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-xl shadow-md flex items-center justify-center hover:bg-white transition-colors opacity-0 group-hover:opacity-100"
-                    >
-                      <ChevronRightIcon size={18} />
-                    </button>
-                  </>
-                )}
-
-                {/* Badges */}
-                {product.badge && (
-                  <span className={`absolute top-4 left-4 text-xs font-bold px-3 py-1.5 rounded-full ${product.badge_color}`}>
-                    {product.badge}
-                  </span>
-                )}
-                {discount && (
-                  <span className="absolute top-4 right-4 text-sm font-black px-3 py-1.5 rounded-full bg-red-500 text-white">
-                    -{discount}%
-                  </span>
-                )}
+              {/* View Mode Toggle: Photos vs 3D */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="inline-flex items-center p-1 rounded-2xl bg-white border border-gray-200/80 shadow-sm">
+                  <button
+                    onClick={() => setViewMode('photos')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                      viewMode === 'photos'
+                        ? 'bg-tw-navy text-white shadow-sm'
+                        : 'text-gray-600 hover:text-tw-navy'
+                    }`}
+                  >
+                    <EyeIcon size={14} /> Photo Gallery
+                  </button>
+                  <button
+                    onClick={() => setViewMode('3d')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                      viewMode === '3d'
+                        ? 'bg-tw-blue text-white shadow-blue'
+                        : 'text-tw-blue hover:bg-blue-50'
+                    }`}
+                  >
+                    <Sparkles size={14} /> 3D View (360°)
+                  </button>
+                </div>
+                <span className="text-[11px] text-gray-400 font-medium italic hidden sm:inline">
+                  &quot;See it from every side&quot;
+                </span>
               </div>
 
-              {/* Thumbnail strip */}
-              {product.images.length > 1 && (
-                <div className="flex gap-3 overflow-x-auto scrollbar-hide">
-                  {product.images.map((img, i) => (
-                    <button
-                      key={i}
-                      onClick={() => setCurrentImage(i)}
-                      className={`flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all duration-150 ${
-                        currentImage === i
-                          ? 'border-tw-blue shadow-blue scale-105'
-                          : 'border-gray-200 hover:border-tw-blue/50'
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={img} alt={`View ${i + 1}`} className="w-full h-full object-cover" />
-                    </button>
-                  ))}
+              {viewMode === '3d' ? (
+                <div className="mb-4">
+                  <Product3DViewer
+                    modelType={getModelType(product.category)}
+                    height="460px"
+                    showControls={true}
+                  />
                 </div>
+              ) : (
+                <>
+                  {/* Main image */}
+                  <div className="relative rounded-2xl overflow-hidden bg-white aspect-square mb-4 shadow-sm group">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={product.images[currentImage]}
+                      alt={product.title}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+
+                    {/* Nav arrows */}
+                    {product.images.length > 1 && (
+                      <>
+                        <button
+                          onClick={() => setCurrentImage((i) => (i - 1 + product.images.length) % product.images.length)}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-xl shadow-md flex items-center justify-center hover:bg-white transition-colors opacity-0 group-hover:opacity-100"
+                        >
+                          <ChevronLeft size={18} />
+                        </button>
+                        <button
+                          onClick={() => setCurrentImage((i) => (i + 1) % product.images.length)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-xl shadow-md flex items-center justify-center hover:bg-white transition-colors opacity-0 group-hover:opacity-100"
+                        >
+                          <ChevronRightIcon size={18} />
+                        </button>
+                      </>
+                    )}
+
+                    {/* Badges */}
+                    {product.badge && (
+                      <span className={`absolute top-4 left-4 text-xs font-bold px-3 py-1.5 rounded-full ${product.badge_color}`}>
+                        {product.badge}
+                      </span>
+                    )}
+                    {discount && (
+                      <span className="absolute top-4 right-4 text-sm font-black px-3 py-1.5 rounded-full bg-red-500 text-white">
+                        -{discount}%
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Thumbnail strip */}
+                  {product.images.length > 1 && (
+                    <div className="flex gap-3 overflow-x-auto scrollbar-hide">
+                      {product.images.map((img, i) => (
+                        <button
+                          key={i}
+                          onClick={() => setCurrentImage(i)}
+                          className={`flex-shrink-0 w-16 h-16 rounded-xl overflow-hidden border-2 transition-all duration-150 ${
+                            currentImage === i
+                              ? 'border-tw-blue shadow-blue scale-105'
+                              : 'border-gray-200 hover:border-tw-blue/50'
+                          }`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={img} alt={`View ${i + 1}`} className="w-full h-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -152,7 +228,7 @@ export default function ProductDetailPage() {
                   <span className="text-xs font-bold text-tw-blue uppercase tracking-wider">{product.brand}</span>
                   {product.condition !== 'new' && (
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 capitalize">
-                      {product.condition.replace('_', ' ')}
+                      {product.condition_label || product.condition.replace('_', ' ')}
                     </span>
                   )}
                 </div>
@@ -235,13 +311,13 @@ export default function ProductDetailPage() {
                   )}
                 </button>
                 <button
-                  onClick={() => setWishlisted(!wishlisted)}
+                  onClick={() => product && toggleWishlist(product.id)}
                   className={`w-12 h-12 rounded-xl flex items-center justify-center border-2 transition-all duration-200 flex-shrink-0 ${
-                    wishlisted ? 'bg-red-50 border-red-300 text-red-500' : 'border-gray-200 text-gray-500 hover:border-red-300 hover:text-red-400'
+                    isWishlisted ? 'bg-red-50 border-red-300 text-red-500' : 'border-gray-200 text-gray-500 hover:border-red-300 hover:text-red-400'
                   }`}
-                  aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+                  aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
                 >
-                  <Heart size={20} className={wishlisted ? 'fill-current' : ''} />
+                  <Heart size={20} className={isWishlisted ? 'fill-current' : ''} />
                 </button>
                 <button
                   className="w-12 h-12 rounded-xl flex items-center justify-center border-2 border-gray-200 text-gray-500 hover:border-tw-blue hover:text-tw-blue transition-all duration-200 flex-shrink-0"

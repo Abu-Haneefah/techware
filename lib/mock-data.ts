@@ -426,6 +426,42 @@ export const CATEGORIES = ['All', 'Laptops', 'Keyboards', 'Mice', 'Chargers', 'P
 export const BRANDS = ['All', 'Dell', 'HP', 'Lenovo', 'Acer', 'Samsung', 'Logitech', 'JBL'] as const
 export const CONDITIONS = ['All', 'New', 'Refurbished', 'Open Box'] as const
 
+export const ALL_VENDORS = [
+  {
+    id: 'vendor-techware-direct',
+    name: 'Techware Official Store',
+    slug: 'techware',
+    logo: '/banner.png',
+    tagline: 'Direct from Techware. 100% Genuine laptops & accessories.',
+    description:
+      "Nigeria's trusted tech marketplace flagship store. Every laptop and accessory is thoroughly inspected, backed by warranty, and ready for same-day delivery in Lagos and fast nationwide shipping.",
+    rating: 4.9,
+    review_count: 528,
+    total_products: 12,
+    is_official: true,
+    is_verified: true,
+    location: '24 Admiralty Way, Lekki Phase 1',
+    state: 'Lagos',
+    phone: '+234 906 911 5484',
+    email: 'store@techware.ng',
+    joined_date: 'Jan 2024',
+    specialties: ['Laptops (Dell, HP, Lenovo)', 'Accessories', 'Power & Chargers'],
+    badges: ['Official Store', 'CAC Verified', 'Top Rated Vendor', 'Fast Dispatch'],
+  },
+]
+
+export function getVendorBySlug(slug: string) {
+  return ALL_VENDORS.find((v) => v.slug === slug) ?? null
+}
+
+export function getVendorProducts(vendorSlug: string) {
+  // For now, Techware is the flagship vendor stocking the catalog
+  if (vendorSlug === 'techware') {
+    return ALL_PRODUCTS
+  }
+  return []
+}
+
 export function getProductBySlug(slug: string) {
   return ALL_PRODUCTS.find((p) => p.slug === slug) ?? null
 }

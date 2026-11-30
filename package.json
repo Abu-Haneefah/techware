@@ -11,6 +11,8 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.10",
+    "@radix-ui/react-select": "^2.4.1",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.0",
     "clsx": "^2.1.1",
@@ -18,12 +20,16 @@
     "next": "14.2.29",
     "react": "^18",
     "react-dom": "^18",
-    "tailwind-merge": "^2.6.0"
+    "react-hook-form": "^7.92.0",
+    "tailwind-merge": "^2.6.0",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "@types/three": "^0.174.0",
     "autoprefixer": "^10.0.1",
     "eslint": "^8",
     "eslint-config-next": "14.2.29",

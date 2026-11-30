@@ -7,6 +7,7 @@ export interface Profile {
   email: string
   avatar_url: string | null
   phone: string | null
+  gender?: 'female' | 'male' | 'non_binary' | 'prefer_not_to_say' | null
   role: UserRole
   is_active: boolean
   created_at: string
@@ -30,7 +31,7 @@ export interface Brand {
   logo_url: string | null
 }
 
-export type ProductCondition = 'new' | 'open_box' | 'refurbished'
+export type ProductCondition = 'new' | 'open_box' | 'refurbished' | 'custom'
 export type ProductStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'archived'
 
 export interface Product {
@@ -46,6 +47,7 @@ export interface Product {
   compare_at_price: number | null
   stock_quantity: number
   condition: ProductCondition
+  custom_condition?: string | null
   warranty_info: string | null
   status: ProductStatus
   model_3d_path: string | null
@@ -128,6 +130,43 @@ export interface Review {
   comment: string | null
   created_at: string
   profile?: Pick<Profile, 'full_name' | 'avatar_url'>
+}
+
+// ---- Vendors ----
+export type VendorStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'suspended'
+export type VendorDocType = 'cac_certificate' | 'license' | 'id_card' | 'proof_of_address' | 'other'
+
+export interface Vendor {
+  id: string
+  profile_id: string
+  status: VendorStatus
+  rejection_reason?: string | null
+  reviewed_by?: string | null
+  reviewed_at?: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface VendorStore {
+  id: string
+  name: string
+  slug: string
+  logo?: string
+  banner?: string
+  tagline: string
+  description: string
+  rating: number
+  review_count: number
+  total_products: number
+  is_official?: boolean
+  is_verified: boolean
+  location: string
+  state: string
+  phone: string
+  email: string
+  joined_date: string
+  specialties: string[]
+  badges: string[]
 }
 
 // ---- Utility ----

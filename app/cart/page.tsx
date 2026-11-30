@@ -3,55 +3,21 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, ShoppingBag, Trash2, Plus, Minus, ArrowRight, Tag } from 'lucide-react'
+import { useShop } from '@/context/ShopContext'
 
-// Mock cart items — will be replaced with Supabase/context
-const MOCK_CART = [
-  {
-    id: 'ci-1',
-    product_id: '1',
-    title: 'Dell Inspiron 15 Core i7',
-    brand: 'Dell',
-    specs: '16GB RAM · 512GB SSD',
-    price: 68000000,
-    quantity: 1,
-    stock: 12,
-    image: 'https://images.unsplash.com/photo-1593642632559-0c6d3fc62b89?w=200&q=80',
-    slug: 'dell-inspiron-15-core-i7',
-  },
-  {
-    id: 'ci-2',
-    product_id: '7',
-    title: 'Logitech MX Keys Wireless Keyboard',
-    brand: 'Logitech',
-    specs: 'Wireless · Backlit · Multi-device',
-    price: 4500000,
-    quantity: 1,
-    stock: 30,
-    image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=200&q=80',
-    slug: 'logitech-mx-keys-keyboard',
-  },
-]
 
 function formatPrice(kobo: number) {
   return '₦' + (kobo / 100).toLocaleString('en-NG')
 }
 
 export default function CartPage() {
-  const [items, setItems] = useState(MOCK_CART)
+  const { cart: items, updateQuantity, removeFromCart: removeItem } = useShop()
   const [coupon, setCoupon] = useState('')
   const [couponApplied, setCouponApplied] = useState(false)
 
-  const updateQty = (id: string, delta: number) => {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? { ...item, quantity: Math.max(1, Math.min(item.stock, item.quantity + delta)) }
-          : item
-      )
-    )
+  const updateQty = (productId: string, currentQty: number, delta: number) => {
+    updateQuantity(productId, currentQty + delta)
   }
-
-  const removeItem = (id: string) => setItems((prev) => prev.filter((i) => i.id !== id))
 
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0)
   const delivery = subtotal >= 15000000 ? 0 : 250000 // Free delivery above ₦150,000
@@ -124,7 +90,7 @@ export default function CartPage() {
                         <p className="text-xs text-gray-400 mt-0.5">{item.specs}</p>
                       </div>
                       <button
-                        onClick={() => removeItem(item.id)}
+                        onClick={() => removeItem(item.productId)}
                         className="flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                         aria-label="Remove item"
                       >
@@ -136,7 +102,7 @@ export default function CartPage() {
                       {/* Quantity */}
                       <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden">
                         <button
-                          onClick={() => updateQty(item.id, -1)}
+                          onClick={() => updateQty(item.productId, item.quantity, -1)}
                           className="px-3 py-1.5 hover:bg-gray-50 text-gray-600 hover:text-tw-navy transition-colors"
                         >
                           <Minus size={14} />
@@ -145,7 +111,7 @@ export default function CartPage() {
                           {item.quantity}
                         </span>
                         <button
-                          onClick={() => updateQty(item.id, 1)}
+                          onClick={() => updateQty(item.productId, item.quantity, 1)}
                           className="px-3 py-1.5 hover:bg-gray-50 text-gray-600 hover:text-tw-navy transition-colors"
                         >
                           <Plus size={14} />

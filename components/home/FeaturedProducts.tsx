@@ -1,10 +1,26 @@
+'use client'
+
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
+import { getLiveProducts } from '@/lib/supabase-service'
 import { ALL_PRODUCTS } from '@/lib/mock-data'
 
 export default function FeaturedProducts() {
-  const featured = ALL_PRODUCTS.slice(0, 8)
+  const [products, setProducts] = useState(ALL_PRODUCTS.slice(0, 8))
+
+  useEffect(() => {
+    let mounted = true
+    getLiveProducts().then((data) => {
+      if (mounted && data && data.length > 0) {
+        setProducts(data.slice(0, 8))
+      }
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   return (
     <section className="section-padding bg-white" aria-label="Featured products">
@@ -23,7 +39,7 @@ export default function FeaturedProducts() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-          {featured.map((product) => (
+          {products.map((product) => (
             <ProductCard key={product.id} product={product} layout="grid" />
           ))}
         </div>

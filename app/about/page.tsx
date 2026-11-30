@@ -13,6 +13,7 @@ import {
   TrendingUp,
   Award,
 } from "lucide-react";
+import ContactForm from "@/components/about/ContactForm";
 
 export const metadata: Metadata = {
   title: "About Techware | Nigeria's Trusted Tech Marketplace",
@@ -280,40 +281,7 @@ export default function AboutPage() {
             </div>
 
             {/* Contact form */}
-            <div className="bg-tw-grey rounded-2xl p-6 space-y-4">
-              <h3 className="font-bold text-tw-navy">Send us a message</h3>
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  placeholder="First Name"
-                  className="col-span-1 px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:border-tw-blue transition-all bg-white"
-                />
-                <input
-                  placeholder="Last Name"
-                  className="col-span-1 px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:border-tw-blue transition-all bg-white"
-                />
-              </div>
-              <input
-                type="email"
-                placeholder="Email address"
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:border-tw-blue transition-all bg-white"
-              />
-              <select className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:border-tw-blue transition-all bg-white text-gray-500">
-                <option value="">Subject</option>
-                <option>Order issue</option>
-                <option>Product inquiry</option>
-                <option>Vendor application</option>
-                <option>Partnership</option>
-                <option>Other</option>
-              </select>
-              <textarea
-                rows={4}
-                placeholder="Your message..."
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm outline-none focus:border-tw-blue transition-all bg-white resize-none"
-              />
-              <button className="btn-primary w-full justify-center py-3">
-                Send Message
-              </button>
-            </div>
+            <ContactForm />
           </div>
         </div>
       </section>

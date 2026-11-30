@@ -1,3 +1,5 @@
+'use client'
+
 import Link from 'next/link'
 import { ChevronRight, Zap, Tag, ArrowRight, Clock } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'

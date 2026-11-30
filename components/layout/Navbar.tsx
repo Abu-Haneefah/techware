@@ -1,61 +1,175 @@
-'use client'
+"use client";
 
-import { useState, useEffect } from 'react'
-import Link from 'next/link'
-import { Search, ShoppingBag, Heart, User, Menu, X, ChevronDown, Laptop, Keyboard, Mouse, Plug, Smartphone, Headphones } from 'lucide-react'
+import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
+import { useShop } from "@/context/ShopContext";
+import type { User as AuthUser } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import AdminToast from "@/components/admin/AdminToast";
+import { useAdminToast } from "@/components/admin/useAdminToast";
+import {
+  Search,
+  ShoppingBag,
+  Heart,
+  User,
+  Menu,
+  X,
+  ChevronDown,
+  Laptop,
+  Keyboard,
+  Mouse,
+  Plug,
+  Smartphone,
+  Headphones,
+  LogOut,
+} from "lucide-react";
 
 const NAV_LINKS = [
   {
-    label: 'Laptops',
-    href: '/category/laptops',
+    label: "Laptops",
+    href: "/category/laptops",
     icon: Laptop,
     submenu: [
-      { label: 'Dell Laptops', href: '/category/laptops?brand=dell' },
-      { label: 'HP Laptops', href: '/category/laptops?brand=hp' },
-      { label: 'Lenovo Laptops', href: '/category/laptops?brand=lenovo' },
-      { label: 'Acer Laptops', href: '/category/laptops?brand=acer' },
-      { label: 'All Laptops', href: '/category/laptops' },
+      { label: "Dell Laptops", href: "/category/laptops?brand=dell" },
+      { label: "HP Laptops", href: "/category/laptops?brand=hp" },
+      { label: "Lenovo Laptops", href: "/category/laptops?brand=lenovo" },
+      { label: "Acer Laptops", href: "/category/laptops?brand=acer" },
+      { label: "All Laptops", href: "/category/laptops" },
     ],
   },
   {
-    label: 'Accessories',
-    href: '/category/accessories',
+    label: "Accessories",
+    href: "/category/accessories",
     icon: Keyboard,
     submenu: [
-      { label: 'Keyboards', href: '/category/keyboards', icon: Keyboard },
-      { label: 'Mice', href: '/category/mice', icon: Mouse },
-      { label: 'Chargers', href: '/category/chargers', icon: Plug },
-      { label: 'Phone Cases', href: '/category/phone-cases', icon: Smartphone },
-      { label: 'Earbuds', href: '/category/earbuds', icon: Headphones },
+      { label: "Keyboards", href: "/category/keyboards", icon: Keyboard },
+      { label: "Mice", href: "/category/mice", icon: Mouse },
+      { label: "Chargers", href: "/category/chargers", icon: Plug },
+      { label: "Phone Cases", href: "/category/phone-cases", icon: Smartphone },
+      { label: "Earbuds", href: "/category/earbuds", icon: Headphones },
     ],
   },
-  { label: 'Deals', href: '/deals' },
-  { label: 'Vendors', href: '/vendors' },
-]
+  { label: "Deals", href: "/deals" },
+  { label: "Vendors", href: "/vendors" },
+];
+
+type MarketplaceUser = {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  dashboardHref: string;
+  dashboardLabel: string;
+};
+
+function mapMarketplaceUser(user: AuthUser): MarketplaceUser {
+  const metadata = user.user_metadata || {};
+  return {
+    id: user.id,
+    email: user.email || "",
+    name: String(metadata.full_name || metadata.name || user.email?.split("@")[0] || "Techware customer"),
+    avatarUrl: typeof metadata.avatar_url === "string"
+      ? metadata.avatar_url
+      : typeof metadata.picture === "string"
+        ? metadata.picture
+        : null,
+    dashboardHref: "/account",
+    dashboardLabel: "My dashboard",
+  };
+}
 
 export default function Navbar() {
-  const [isScrolled, setIsScrolled] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [marketplaceUser, setMarketplaceUser] = useState<MarketplaceUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const supabase = useMemo(() => createClient(), []);
+  const { toast, showToast, dismissToast } = useAdminToast();
 
   useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 10)
-    window.addEventListener('scroll', handleScroll)
-    return () => window.removeEventListener('scroll', handleScroll)
-  }, [])
+    const handleScroll = () => setIsScrolled(window.scrollY > 10);
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
-  // Mock cart count — will be replaced with Supabase query
-  const cartCount = 0
-  const wishlistCount = 0
+  useEffect(() => {
+    let active = true;
+    const applyUser = (user: AuthUser | null) => {
+      if (!active) return;
+      setMarketplaceUser(user ? mapMarketplaceUser(user) : null);
+      setAuthReady(true);
+      if (!user) setProfileOpen(false);
+      if (user) {
+        window.setTimeout(() => {
+          void supabase.from("profiles").select("full_name, avatar_url, role").eq("id", user.id).maybeSingle().then(({ data }) => {
+            if (!active || !data) return;
+            setMarketplaceUser((current) => current?.id === user.id ? {
+              ...current,
+              name: data.full_name || current.name,
+              avatarUrl: data.avatar_url || current.avatarUrl,
+              dashboardHref: data.role === "super_admin" ? "/super-admin" : "/account",
+              dashboardLabel: data.role === "super_admin" ? "Admin dashboard" : "My dashboard",
+            } : current);
+          });
+        }, 0);
+      }
+    };
+
+    void supabase.auth.getSession().then(({ data }) => applyUser(data.session?.user ?? null));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      applyUser(session?.user ?? null);
+      if (event === "SIGNED_IN") showToast("success", "You’re signed in to Techware.");
+      if (event === "SIGNED_OUT") showToast("success", "You’re signed out.");
+    });
+    const handleProfileUpdated = (event: Event) => {
+      const updated = (event as CustomEvent<{ full_name: string; avatar_url: string | null }>).detail;
+      setMarketplaceUser((current) => current ? {
+        ...current,
+        name: updated.full_name || current.name,
+        avatarUrl: updated.avatar_url || null,
+      } : current);
+    };
+    window.addEventListener("techware:profile-updated", handleProfileUpdated);
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+      window.removeEventListener("techware:profile-updated", handleProfileUpdated);
+    };
+  }, [showToast, supabase]);
+
+  async function signOut() {
+    setIsSigningOut(true);
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    setIsSigningOut(false);
+    if (error) {
+      showToast("error", error.message || "Could not sign out. Please try again.");
+      return;
+    }
+    setConfirmLogout(false);
+    setProfileOpen(false);
+    setMobileOpen(false);
+  }
+
+  const { cartCount, wishlistCount } = useShop();
 
   return (
     <>
       {/* Top announcement bar */}
       <div className="bg-tw-navy text-white text-xs md:text-sm py-2 px-4 text-center">
         <span>🇳🇬 Free delivery on orders over ₦150,000 · </span>
-        <a href="https://wa.me/2349069115484" className="text-tw-green font-semibold hover:underline" target="_blank" rel="noopener noreferrer">
+        <a
+          href="https://wa.me/2349069115484"
+          className="text-tw-green font-semibold hover:underline"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           Order on WhatsApp: +234 906 911 5484
         </a>
       </div>
@@ -64,17 +178,21 @@ export default function Navbar() {
       <nav
         className={`sticky top-0 z-50 w-full transition-all duration-300 ${
           isScrolled
-            ? 'bg-white/95 backdrop-blur-md shadow-md'
-            : 'bg-white border-b border-gray-100'
+            ? "bg-white/95 backdrop-blur-md shadow-md"
+            : "bg-white border-b border-gray-100"
         }`}
       >
         <div className="container-max mx-auto px-4 md:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 md:h-18">
-
             {/* Logo */}
-            <Link href="/" className="flex items-center gap-2.5 flex-shrink-0 group">
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 flex-shrink-0 group"
+            >
               <div className="w-9 h-9 md:w-10 md:h-10 bg-tw-blue rounded-xl flex items-center justify-center relative transition-transform duration-200 group-hover:scale-105">
-                <span className="text-white font-black text-lg md:text-xl leading-none">T</span>
+                <span className="text-white font-black text-lg md:text-xl leading-none">
+                  T
+                </span>
                 <div className="absolute bottom-1.5 right-1.5 w-2 h-2 bg-tw-green rounded-full" />
               </div>
               <span className="text-tw-navy font-bold text-lg md:text-xl tracking-tight">
@@ -88,22 +206,24 @@ export default function Navbar() {
                 <div
                   key={link.label}
                   className="relative group"
-                  onMouseEnter={() => link.submenu && setActiveDropdown(link.label)}
+                  onMouseEnter={() =>
+                    link.submenu && setActiveDropdown(link.label)
+                  }
                   onMouseLeave={() => setActiveDropdown(null)}
                 >
                   <Link
                     href={link.href}
                     className={`flex items-center gap-1 px-3 py-2 text-sm font-medium rounded-lg transition-colors duration-150 ${
                       activeDropdown === link.label
-                        ? 'text-tw-blue bg-blue-50'
-                        : 'text-gray-700 hover:text-tw-blue hover:bg-blue-50'
+                        ? "text-tw-blue bg-blue-50"
+                        : "text-gray-700 hover:text-tw-blue hover:bg-blue-50"
                     }`}
                   >
                     {link.label}
                     {link.submenu && (
                       <ChevronDown
                         size={14}
-                        className={`transition-transform duration-200 ${activeDropdown === link.label ? 'rotate-180' : ''}`}
+                        className={`transition-transform duration-200 ${activeDropdown === link.label ? "rotate-180" : ""}`}
                       />
                     )}
                   </Link>
@@ -129,7 +249,9 @@ export default function Navbar() {
             {/* Desktop Search + Icons */}
             <div className="hidden md:flex items-center gap-2">
               {/* Search bar */}
-              <div className={`relative transition-all duration-300 ${searchOpen ? 'w-64' : 'w-10'}`}>
+              <div
+                className={`relative transition-all duration-300 ${searchOpen ? "w-64" : "w-10"}`}
+              >
                 {searchOpen ? (
                   <div className="flex items-center bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 gap-2">
                     <Search size={16} className="text-gray-400 flex-shrink-0" />
@@ -140,21 +262,31 @@ export default function Navbar() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          setSearchOpen(false)
-                          setSearchQuery('')
+                        if (e.key === "Escape") {
+                          setSearchOpen(false);
+                          setSearchQuery("");
                         }
-                        if (e.key === 'Enter' && searchQuery) {
-                          window.location.href = `/search?q=${encodeURIComponent(searchQuery)}`
+                        if (e.key === "Enter" && searchQuery) {
+                          window.location.href = `/search?q=${encodeURIComponent(searchQuery)}`;
                         }
                       }}
                       onBlur={() => {
-                        if (!searchQuery) setSearchOpen(false)
+                        if (!searchQuery) {
+                          setSearchOpen(false);
+                        }
                       }}
                       className="bg-transparent text-sm text-gray-800 outline-none w-full placeholder-gray-400"
                     />
-                    <button onClick={() => { setSearchOpen(false); setSearchQuery('') }}>
-                      <X size={14} className="text-gray-400 hover:text-gray-600" />
+                    <button
+                      onClick={() => {
+                        setSearchOpen(false);
+                        setSearchQuery("");
+                      }}
+                    >
+                      <X
+                        size={14}
+                        className="text-gray-400 hover:text-gray-600"
+                      />
                     </button>
                   </div>
                 ) : (
@@ -197,18 +329,33 @@ export default function Navbar() {
               </Link>
 
               {/* Account */}
-              <Link
-                href="/account"
-                className="flex items-center gap-2 px-3 py-2 bg-tw-blue text-white text-sm font-semibold rounded-xl hover:bg-tw-blue-dark transition-colors duration-150"
-              >
-                <User size={16} />
-                <span>Sign In</span>
-              </Link>
+              {!authReady ? (
+                <span aria-hidden="true" className="h-12 w-28 animate-pulse rounded-xl bg-gray-100" />
+              ) : marketplaceUser ? (
+                <div className="relative">
+                  <button type="button" onClick={() => setProfileOpen(!profileOpen)} aria-label="Open your account menu" aria-expanded={profileOpen} className="grid h-11 w-11 place-items-center rounded-full border border-gray-200 bg-white p-0.5 transition hover:border-blue-300 hover:ring-2 hover:ring-blue-100">
+                    <span className="grid h-full w-full place-items-center overflow-hidden rounded-full bg-blue-100 text-sm font-bold text-tw-blue">
+                      {marketplaceUser.avatarUrl ? <img src={marketplaceUser.avatarUrl} alt="" className="h-full w-full object-cover" /> : marketplaceUser.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  </button>
+                  {profileOpen && <div role="menu" className="absolute right-0 top-14 z-[60] w-64 rounded-2xl border border-gray-100 bg-white p-2 shadow-xl">
+                    <div className="border-b border-gray-100 px-3 py-2.5"><p className="truncate text-sm font-bold text-tw-navy">{marketplaceUser.name}</p><p className="truncate text-xs text-gray-500">{marketplaceUser.email}</p></div>
+                    <Link role="menuitem" href={marketplaceUser.dashboardHref} onClick={() => setProfileOpen(false)} className="mt-1 block rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-700 hover:bg-blue-50 hover:text-tw-blue">{marketplaceUser.dashboardLabel}</Link>
+                    <button role="menuitem" type="button" disabled={isSigningOut} onClick={() => setConfirmLogout(true)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"><LogOut size={16} />Log out</button>
+                  </div>}
+                </div>
+              ) : (
+                <Link href="/account" className="flex h-10 items-center gap-2 rounded-xl bg-tw-blue px-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-tw-blue-dark"><User size={15} /><span>Sign in</span></Link>
+              )}
             </div>
 
             {/* Mobile: cart + hamburger */}
             <div className="flex md:hidden items-center gap-2">
-              <Link href="/cart" className="relative w-10 h-10 flex items-center justify-center rounded-xl text-gray-600" aria-label="Cart">
+              <Link
+                href="/cart"
+                className="relative w-10 h-10 flex items-center justify-center rounded-xl text-gray-600"
+                aria-label="Cart"
+              >
                 <ShoppingBag size={20} />
                 {cartCount > 0 && (
                   <span className="absolute -top-1 -right-1 w-5 h-5 bg-tw-blue text-white text-xs font-bold rounded-full flex items-center justify-center">
@@ -216,6 +363,9 @@ export default function Navbar() {
                   </span>
                 )}
               </Link>
+              {authReady && marketplaceUser && <Link href={marketplaceUser.dashboardHref} aria-label={marketplaceUser.dashboardLabel} className="grid h-10 w-10 place-items-center overflow-hidden rounded-full border border-gray-200 bg-blue-100 text-sm font-bold text-tw-blue">
+                {marketplaceUser.avatarUrl ? <img src={marketplaceUser.avatarUrl} alt="" className="h-full w-full object-cover" /> : marketplaceUser.name.slice(0, 1).toUpperCase()}
+              </Link>}
               <button
                 onClick={() => setMobileOpen(!mobileOpen)}
                 className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-600 hover:bg-gray-100 transition-colors duration-150"
@@ -238,9 +388,11 @@ export default function Navbar() {
                 placeholder="Search laptops, accessories..."
                 className="bg-transparent text-sm outline-none w-full placeholder-gray-400"
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const val = (e.target as HTMLInputElement).value
-                    if (val) window.location.href = `/search?q=${encodeURIComponent(val)}`
+                  if (e.key === "Enter") {
+                    const val = (e.target as HTMLInputElement).value;
+                    if (val) {
+                      window.location.href = `/search?q=${encodeURIComponent(val)}`;
+                    }
                   }
                 }}
               />
@@ -271,17 +423,25 @@ export default function Navbar() {
             ))}
 
             <div className="pt-3 border-t border-gray-100 flex flex-col gap-2">
-              <Link href="/account" className="btn-primary w-full justify-center">
-                <User size={16} />
-                Sign In
-              </Link>
-              <Link href="/vendor/register" className="btn-outline w-full justify-center text-sm">
+              {!authReady ? <span aria-hidden="true" className="h-12 w-full animate-pulse rounded-xl bg-gray-100" /> : marketplaceUser ? <>
+                <Link href={marketplaceUser.dashboardHref} onClick={() => setMobileOpen(false)} className="flex h-12 items-center gap-3 rounded-xl bg-blue-50 px-3 text-sm font-semibold text-tw-navy">
+                  <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-full bg-blue-100 text-sm font-bold text-tw-blue">{marketplaceUser.avatarUrl ? <img src={marketplaceUser.avatarUrl} alt="" className="h-full w-full object-cover" /> : marketplaceUser.name.slice(0, 1).toUpperCase()}</span>
+                  <span className="min-w-0 flex-1 truncate">{marketplaceUser.dashboardLabel}</span><ChevronDown size={15} className="-rotate-90" />
+                </Link>
+                <button type="button" onClick={() => setConfirmLogout(true)} className="flex h-12 w-full items-center gap-2 rounded-xl border border-gray-200 px-4 text-left text-sm font-semibold text-rose-600"><LogOut size={16} />Log out</button>
+              </> : <Link href="/account" onClick={() => setMobileOpen(false)} className="btn-primary h-12 w-full justify-center py-0"><User size={16} />Sign in</Link>}
+              <Link
+                href="/vendor/register"
+                className="btn-outline w-full justify-center text-sm"
+              >
                 Become a Vendor
               </Link>
             </div>
           </div>
         )}
       </nav>
+      <ConfirmDialog open={confirmLogout} title="Log out of Techware?" message="You’ll be signed out of your account and returned to the marketplace." confirmLabel="Yes, log out" loading={isSigningOut} onCancel={() => setConfirmLogout(false)} onConfirm={() => void signOut()} />
+      <AdminToast toast={toast} onDismiss={dismissToast} />
     </>
-  )
+  );
 }

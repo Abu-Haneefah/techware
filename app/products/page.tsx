@@ -1,9 +1,10 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import Link from 'next/link'
 import { ChevronRight, SlidersHorizontal, Grid, List, X, ChevronDown } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
+import { getLiveProducts } from '@/lib/supabase-service'
 import { ALL_PRODUCTS } from '@/lib/mock-data'
 
 const SORT_OPTIONS = [
@@ -21,6 +22,7 @@ const CONDITIONS = [
   { label: 'New', value: 'new' },
   { label: 'Refurbished', value: 'refurbished' },
   { label: 'Open Box', value: 'open_box' },
+  { label: 'Custom condition', value: 'custom' },
 ]
 const PRICE_RANGES = [
   { label: 'Under ₦50,000', min: 0, max: 5000000 },
@@ -31,6 +33,7 @@ const PRICE_RANGES = [
 ]
 
 export default function ProductsPage() {
+  const [allProducts, setAllProducts] = useState(ALL_PRODUCTS)
   const [category, setCategory] = useState('All')
   const [brand, setBrand] = useState('All')
   const [conditions, setConditions] = useState<string[]>([])
@@ -40,8 +43,20 @@ export default function ProductsPage() {
   const [filterOpen, setFilterOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
 
+  useEffect(() => {
+    let mounted = true
+    getLiveProducts().then((data) => {
+      if (mounted && data && data.length > 0) {
+        setAllProducts(data)
+      }
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
+
   const filtered = useMemo(() => {
-    let result = [...ALL_PRODUCTS]
+    let result = [...allProducts]
 
     if (category !== 'All') {
       result = result.filter(
@@ -68,7 +83,7 @@ export default function ProductsPage() {
     }
 
     return result
-  }, [category, brand, conditions, priceRange, sortBy])
+  }, [allProducts, category, brand, conditions, priceRange, sortBy])
 
   const activeFilterCount = [
     category !== 'All' ? 1 : 0,
