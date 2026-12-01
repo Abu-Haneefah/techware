@@ -22,16 +22,16 @@ const naira = (kobo: number) => `NGN ${(Number(kobo || 0) / 100).toLocaleString(
 
 export default function ProductTable({ products, categories }: { products: ProductRow[]; categories: Category[] }) {
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('')
-  const [status, setStatus] = useState('')
+  const [category, setCategory] = useState('all')
+  const [status, setStatus] = useState('all')
   const [sort, setSort] = useState('newest')
   const [page, setPage] = useState(1)
 
   const filtered = useMemo(() => products.filter((product) => {
     const categoryName = Array.isArray(product.categories) ? product.categories[0]?.name : product.categories?.name
     return product.title.toLowerCase().includes(search.toLowerCase())
-      && (!category || categoryName === category)
-      && (!status || product.status === status)
+      && (category === 'all' || categoryName === category)
+      && (status === 'all' || product.status === status)
   }).sort((a, b) => sort === 'price-low'
     ? a.price - b.price
     : sort === 'price-high'
@@ -46,8 +46,8 @@ export default function ProductTable({ products, categories }: { products: Produ
   return <div className="rounded-2xl border border-slate-100 bg-white shadow-sm">
     <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-4">
       <input aria-label="Search products" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search product name…" className="rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
-      <CustomSelect ariaLabel="Filter by category" placeholder="All categories" value={category} onValueChange={(value) => { setCategory(value); setPage(1) }} triggerClassName="rounded-lg py-2" options={[{ value: '', label: 'All categories' }, ...categories.map((item) => ({ value: item.name, label: item.name }))]} />
-      <CustomSelect ariaLabel="Filter by status" placeholder="All statuses" value={status} onValueChange={(value) => { setStatus(value); setPage(1) }} triggerClassName="rounded-lg py-2" options={[{ value: '', label: 'All statuses' }, ...['draft', 'pending', 'approved', 'rejected', 'archived'].map((item) => ({ value: item, label: item }))]} />
+      <CustomSelect ariaLabel="Filter by category" placeholder="All categories" value={category} onValueChange={(value) => { setCategory(value); setPage(1) }} triggerClassName="rounded-lg py-2" options={[{ value: 'all', label: 'All categories' }, ...categories.map((item) => ({ value: item.name, label: item.name }))]} />
+      <CustomSelect ariaLabel="Filter by status" placeholder="All statuses" value={status} onValueChange={(value) => { setStatus(value); setPage(1) }} triggerClassName="rounded-lg py-2" options={[{ value: 'all', label: 'All statuses' }, ...['draft', 'pending', 'approved', 'rejected', 'archived'].map((item) => ({ value: item, label: `${item.charAt(0).toUpperCase()}${item.slice(1)}` }))]} />
       <CustomSelect ariaLabel="Sort products" value={sort} onValueChange={(value) => { setSort(value); setPage(1) }} triggerClassName="rounded-lg py-2" options={[{ value: 'newest', label: 'Newest first' }, { value: 'price-low', label: 'Price: low to high' }, { value: 'price-high', label: 'Price: high to low' }]} />
     </div>
     <div className="overflow-x-auto">

@@ -4,8 +4,7 @@ import { useState, useMemo, useEffect } from 'react'
 import Link from 'next/link'
 import { ChevronRight, SlidersHorizontal, Grid, List, X, ChevronDown } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
-import { getLiveProducts } from '@/lib/supabase-service'
-import { ALL_PRODUCTS } from '@/lib/mock-data'
+import { getLiveCategories, getLiveProducts } from '@/lib/supabase-service'
 
 const SORT_OPTIONS = [
   { label: 'Featured', value: 'featured' },
@@ -16,8 +15,6 @@ const SORT_OPTIONS = [
   { label: 'Most Reviewed', value: 'reviews-desc' },
 ]
 
-const CATEGORIES = ['All', 'Laptops', 'Keyboards', 'Mice', 'Chargers', 'Phone Cases', 'Earbuds']
-const BRANDS = ['All', 'Dell', 'HP', 'Lenovo', 'Acer', 'Samsung', 'Logitech', 'JBL']
 const CONDITIONS = [
   { label: 'New', value: 'new' },
   { label: 'Refurbished', value: 'refurbished' },
@@ -33,7 +30,9 @@ const PRICE_RANGES = [
 ]
 
 export default function ProductsPage() {
-  const [allProducts, setAllProducts] = useState(ALL_PRODUCTS)
+  const [allProducts, setAllProducts] = useState<Awaited<ReturnType<typeof getLiveProducts>>>([])
+  const [categoryOptions, setCategoryOptions] = useState<Awaited<ReturnType<typeof getLiveCategories>>>([])
+  const [loading, setLoading] = useState(true)
   const [category, setCategory] = useState('All')
   const [brand, setBrand] = useState('All')
   const [conditions, setConditions] = useState<string[]>([])
@@ -45,9 +44,11 @@ export default function ProductsPage() {
 
   useEffect(() => {
     let mounted = true
-    getLiveProducts().then((data) => {
-      if (mounted && data && data.length > 0) {
+    Promise.all([getLiveProducts(), getLiveCategories()]).then(([data, liveCategories]) => {
+      if (mounted) {
         setAllProducts(data)
+        setCategoryOptions(liveCategories)
+        setLoading(false)
       }
     })
     return () => {
@@ -55,14 +56,12 @@ export default function ProductsPage() {
     }
   }, [])
 
+  const brands = useMemo(() => ['All', ...Array.from(new Set(allProducts.map((product) => product.brand).filter(Boolean)))], [allProducts])
+
   const filtered = useMemo(() => {
     let result = [...allProducts]
 
-    if (category !== 'All') {
-      result = result.filter(
-        (p) => p.category === category.toLowerCase().replace(' ', '-')
-      )
-    }
+    if (category !== 'All') result = result.filter((product) => product.category === category)
     if (brand !== 'All') {
       result = result.filter((p) => p.brand === brand)
     }
@@ -124,7 +123,7 @@ export default function ProductsPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl md:text-3xl font-black text-tw-navy">
-                {category === 'All' ? 'All Products' : category}
+                {category === 'All' ? 'All Products' : categoryOptions.find((option) => option.slug === category)?.name || category}
               </h1>
               <p className="text-gray-500 text-sm mt-1">
                 {filtered.length} product{filtered.length !== 1 ? 's' : ''} found
@@ -238,17 +237,17 @@ export default function ProductsPage() {
               <div>
                 <h3 className="text-sm font-semibold text-tw-navy mb-3">Category</h3>
                 <div className="space-y-1">
-                  {CATEGORIES.map((cat) => (
+                  {[{ id: 'all', name: 'All', slug: 'All' }, ...categoryOptions].map((cat) => (
                     <button
-                      key={cat}
-                      onClick={() => setCategory(cat)}
+                      key={cat.id}
+                      onClick={() => setCategory(cat.slug)}
                       className={`w-full text-left px-3 py-2 rounded-xl text-sm transition-colors duration-150 ${
-                        category === cat
+                        category === cat.slug
                           ? 'bg-tw-blue text-white font-semibold'
                           : 'text-gray-600 hover:bg-gray-50 hover:text-tw-navy'
                       }`}
                     >
-                      {cat}
+                      {cat.name}
                     </button>
                   ))}
                 </div>
@@ -258,7 +257,7 @@ export default function ProductsPage() {
               <div>
                 <h3 className="text-sm font-semibold text-tw-navy mb-3">Brand</h3>
                 <div className="space-y-1">
-                  {BRANDS.map((b) => (
+                  {brands.map((b) => (
                     <button
                       key={b}
                       onClick={() => setBrand(b)}
@@ -350,17 +349,19 @@ export default function ProductsPage() {
             )}
 
             {/* Results */}
-            {filtered.length === 0 ? (
-              <div className="bg-white rounded-2xl p-16 text-center shadow-card">
-                <div className="text-6xl mb-4">🔍</div>
+            {loading ? (
+              <div className="col-span-full rounded-2xl bg-white p-10 text-center text-sm text-gray-500">Loading products…</div>
+            ) : filtered.length === 0 ? (
+              <div className="rounded-2xl bg-white p-8 text-center shadow-card sm:p-16">
+                <div className="mb-4 text-4xl sm:text-6xl">🔍</div>
                 <h3 className="text-lg font-bold text-tw-navy mb-2">No products found</h3>
                 <p className="text-gray-500 text-sm mb-4">Try adjusting your filters or browsing all categories.</p>
-                <button onClick={clearFilters} className="btn-primary text-sm py-2.5">
+                <button onClick={clearFilters} className="btn-primary h-9 rounded-lg px-4 py-1.5 text-xs sm:h-10 sm:rounded-xl sm:py-2.5 sm:text-sm">
                   Clear Filters
                 </button>
               </div>
             ) : layout === 'grid' ? (
-              <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-5">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
                 {filtered.map((product) => (
                   <ProductCard key={product.id} product={product} layout="grid" />
                 ))}

@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { ShieldCheck, Eye, EyeOff, Loader2, LockKeyhole } from 'lucide-react'
+import Link from 'next/link'
+import { ShieldCheck, Eye, EyeOff, Loader2, LockKeyhole, Home } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import TechwareLoader from '@/components/admin/TechwareLoader'
 import AdminToast from '@/components/admin/AdminToast'
@@ -20,7 +21,7 @@ export default function SuperAdminLoginPage() {
   useEffect(() => {
     if (window.sessionStorage.getItem('techware-admin-auth-toast') === 'signed_out') {
       window.sessionStorage.removeItem('techware-admin-auth-toast')
-      showToast('success', 'You are signed out of the Techware admin dashboard.')
+      showToast('success', 'You have successfully signed out')
     }
   }, [showToast])
 
@@ -60,7 +61,10 @@ export default function SuperAdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f3f6fb] grid lg:grid-cols-[1fr_0.9fr]">
+    <div className="relative min-h-screen bg-[#f3f6fb] grid lg:grid-cols-[1fr_0.9fr]">
+      <Link href="/" className="absolute right-4 top-4 z-20 inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 bg-white/95 px-3 text-xs font-bold text-[#0b1b3f] shadow-sm transition hover:bg-white sm:right-6 sm:top-6 sm:h-10 sm:text-sm">
+        <Home size={15} /> Home
+      </Link>
       {busy && <TechwareLoader title="Authenticating your account" message="Checking your password and super admin permissions…" />}
       <section className="hidden lg:flex flex-col justify-between bg-[#0b1b3f] p-12 xl:p-16 text-white relative overflow-hidden">
         <div className="absolute -right-32 -bottom-32 w-[520px] h-[520px] rounded-full border border-white/10" />

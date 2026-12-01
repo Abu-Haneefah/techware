@@ -1,27 +1,36 @@
 'use client'
 
 import { useSearchParams } from 'next/navigation'
-import { Suspense, useMemo } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, Search } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
-import { ALL_PRODUCTS } from '@/lib/mock-data'
+import { getLiveProducts } from '@/lib/supabase-service'
+import type { LiveProduct } from '@/lib/supabase-service'
 
 function SearchResults() {
   const searchParams = useSearchParams()
   const query = searchParams.get('q') ?? ''
+  const [products, setProducts] = useState<LiveProduct[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    void getLiveProducts().then((data) => { if (active) { setProducts(data); setLoading(false) } })
+    return () => { active = false }
+  }, [])
 
   const results = useMemo(() => {
     if (!query.trim()) return []
     const q = query.toLowerCase()
-    return ALL_PRODUCTS.filter(
+    return products.filter(
       (p) =>
         p.title.toLowerCase().includes(q) ||
         p.brand.toLowerCase().includes(q) ||
         p.specs?.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q)
     )
-  }, [query])
+  }, [query, products])
 
   return (
     <div className="min-h-screen bg-tw-grey">
@@ -69,6 +78,8 @@ function SearchResults() {
               ))}
             </div>
           </div>
+        ) : loading ? (
+          <div className="rounded-2xl bg-white p-10 text-center text-sm text-gray-500">Searching live products…</div>
         ) : results.length === 0 ? (
           <div className="bg-white rounded-2xl p-16 text-center shadow-card">
             <div className="text-5xl mb-4">🔍</div>

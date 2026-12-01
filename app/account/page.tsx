@@ -21,13 +21,19 @@ import type { Profile } from '@/types'
 import type { PlacedOrderSummary } from '@/lib/supabase-service'
 import ProfileQuickEdit from '@/components/account/ProfileQuickEdit'
 import TechwareLoader from '@/components/admin/TechwareLoader'
+import ConfirmDialog from '@/components/admin/ConfirmDialog'
+import AdminToast from '@/components/admin/AdminToast'
+import { useAdminToast } from '@/components/admin/useAdminToast'
 
 export default function AccountPage() {
+  const { toast, showToast, dismissToast } = useAdminToast()
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [checkingAuth, setCheckingAuth] = useState(true)
   const [loading, setLoading] = useState(false)
   const [profileEditorOpen, setProfileEditorOpen] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
   const [authMessage, setAuthMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null)
   const [placedOrders, setPlacedOrders] = useState<PlacedOrderSummary[]>([])
 
@@ -98,10 +104,15 @@ export default function AccountPage() {
     setAuthMessage(null)
     try {
       const supabase = createClient()
+      const params = new URLSearchParams(window.location.search)
+      const requestedNext = params.get('next')
+      const nextPath = requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//')
+        ? requestedNext
+        : '/account'
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/account`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
         },
       })
       if (error) {
@@ -117,7 +128,14 @@ export default function AccountPage() {
 
   const handleSignOut = async () => {
     const supabase = createClient()
-    await supabase.auth.signOut()
+    setSigningOut(true)
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    setSigningOut(false)
+    if (error) {
+      showToast('error', error.message || 'Could not sign out. Please try again.')
+      return
+    }
+    setConfirmLogout(false)
     setUser(null)
     setProfile(null)
   }
@@ -143,6 +161,7 @@ export default function AccountPage() {
     const role = profile?.role || 'customer'
 
     return (
+      <>
       <div className="min-h-screen bg-tw-grey pb-20">
         {/* Header */}
         <div className="bg-gradient-to-r from-tw-navy via-tw-blue to-tw-navy py-12 text-white">
@@ -164,7 +183,7 @@ export default function AccountPage() {
               </div>
 
               <button
-                onClick={handleSignOut}
+                onClick={() => setConfirmLogout(true)}
                 className="btn-outline-white py-2 px-4 text-xs inline-flex items-center gap-1.5"
               >
                 <LogOut size={14} /> Sign Out
@@ -343,6 +362,9 @@ export default function AccountPage() {
           </div>
         </div>
       </div>
+      <ConfirmDialog open={confirmLogout} title="Log out of Techware?" message="You’ll be signed out of your account and returned to the marketplace." confirmLabel="Yes, log out" loading={signingOut} onCancel={() => setConfirmLogout(false)} onConfirm={() => void handleSignOut()} />
+      <AdminToast toast={toast} onDismiss={dismissToast} />
+      </>
     )
   }
 
@@ -403,8 +425,8 @@ export default function AccountPage() {
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-6 md:p-10">
-        <div className="w-full max-w-md space-y-8">
+      <div className="flex-1 flex items-center justify-center px-4 py-6 sm:p-8 md:p-10">
+        <div className="w-full max-w-md space-y-6 sm:space-y-8">
           <div className="lg:hidden flex justify-center">
             <Link href="/" className="inline-flex items-center gap-2">
               <div className="w-9 h-9 bg-tw-blue rounded-xl flex items-center justify-center relative">
@@ -418,7 +440,7 @@ export default function AccountPage() {
           </div>
 
           <div className="text-center lg:text-left">
-            <h1 className="text-2xl md:text-3xl font-black text-tw-navy">
+            <h1 className="text-2xl sm:text-3xl font-black text-tw-navy">
               Welcome to Techware
             </h1>
             <p className="text-gray-500 text-sm mt-2">
@@ -446,7 +468,7 @@ export default function AccountPage() {
           <button
             onClick={handleGoogleSignIn}
             disabled={loading}
-            className="w-full h-12 flex items-center justify-center gap-3 px-4 border-2 border-gray-200 rounded-xl text-sm font-semibold text-gray-700 hover:border-tw-blue hover:text-tw-navy transition-all duration-150 bg-white hover:shadow-card disabled:opacity-70 disabled:cursor-not-allowed"
+            className="w-full min-h-11 sm:h-12 flex items-center justify-center gap-2.5 sm:gap-3 px-3 sm:px-4 border-2 border-gray-200 rounded-xl text-sm font-semibold text-gray-700 hover:border-tw-blue hover:text-tw-navy transition-all duration-150 bg-white hover:shadow-card disabled:opacity-70 disabled:cursor-not-allowed"
           >
             <svg viewBox="0 0 24 24" className="w-5 h-5">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
