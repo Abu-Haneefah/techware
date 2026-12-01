@@ -8,6 +8,8 @@ import { Controller } from 'react-hook-form'
 import { Camera, LoaderCircle, Save } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import CustomSelect from '@/components/ui/CustomSelect'
+import AdminToast from '@/components/admin/AdminToast'
+import { useAdminToast } from '@/components/admin/useAdminToast'
 
 const profileSchema = z.object({
   fullName: z.string().trim().min(2, 'Enter at least 2 characters').max(80, 'Name must be 80 characters or less'),
@@ -32,7 +34,7 @@ type ProfileQuickEditProps = {
   initialPhone: string | null
   initialGender: string | null
   initialAvatarUrl: string | null
-  onSaved: (profile: { full_name: string; avatar_url: string | null }) => void
+  onSaved: (profile: { full_name: string; avatar_url: string | null; phone: string | null; gender: 'female' | 'male' | 'non_binary' | 'prefer_not_to_say' | null }) => void
 }
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -43,7 +45,7 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
   const [selectedImage, setSelectedImage] = useState<File | null>(null)
   const [imageError, setImageError] = useState('')
   const [saveError, setSaveError] = useState('')
-  const [saved, setSaved] = useState(false)
+  const { toast, showToast, dismissToast } = useAdminToast()
   const [addressLoading, setAddressLoading] = useState(true)
   const [previewUrl, setPreviewUrl] = useState<string | null>(initialAvatarUrl)
   const { register, handleSubmit, setValue, control, formState: { errors, isSubmitting } } = useForm<ProfileFormValues>({
@@ -76,7 +78,6 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
 
   function chooseImage(file?: File) {
     setImageError('')
-    setSaved(false)
     if (!file) return
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
       setSelectedImage(null)
@@ -94,7 +95,6 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
   async function saveProfile(values: ProfileFormValues) {
     if (imageError) return
     setSaveError('')
-    setSaved(false)
 
     const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
     const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET
@@ -151,9 +151,9 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
       return
     }
 
-    onSaved({ full_name: values.fullName, avatar_url: avatarUrl })
+    onSaved({ full_name: values.fullName, avatar_url: avatarUrl, phone: values.phone || null, gender: values.gender || null })
     setSelectedImage(null)
-    setSaved(true)
+    showToast('success', 'Your profile was updated successfully.')
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save your profile. Please try again.')
     }
@@ -217,7 +217,6 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
       </div>
 
       {(imageError || saveError) && <p role="alert" className="text-xs text-red-600">{imageError || saveError}</p>}
-      {saved && <p role="status" className="text-xs font-medium text-emerald-700">Profile updated.</p>}
 
       <div className="flex justify-end">
         <button type="submit" disabled={isSubmitting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-tw-blue px-4 text-xs font-bold text-white hover:bg-tw-blue-dark disabled:opacity-60">
@@ -225,6 +224,7 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
           {isSubmitting ? 'Saving…' : 'Save profile'}
         </button>
       </div>
+      <AdminToast toast={toast} onDismiss={dismissToast} />
     </form>
   )
 }

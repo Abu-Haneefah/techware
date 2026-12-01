@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -11,6 +12,7 @@ import {
   ChevronDown,
   CircleDollarSign,
   Database,
+  Eye,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -31,6 +33,8 @@ import TechwareLoader from "@/components/admin/TechwareLoader";
 import AdminToast from "@/components/admin/AdminToast";
 import { useAdminToast } from "@/components/admin/useAdminToast";
 import CustomSelect from "@/components/ui/CustomSelect";
+import CategoryCollectionManager from "./CategoryCollectionManager";
+import VendorReviewPanel from "./VendorReviewPanel";
 
 type Section =
   | "overview"
@@ -49,6 +53,9 @@ type Profile = {
   email: string;
   role: string;
   created_at: string;
+  phone: string | null;
+  gender: string | null;
+  avatar_url: string | null;
 };
 type Vendor = {
   id: string;
@@ -58,6 +65,9 @@ type Vendor = {
   status: string;
   created_at: string;
   whatsapp_phone: string | null;
+  logo_url?: string | null;
+  brand_color?: string | null;
+  tagline?: string | null;
   rejection_reason: string | null;
   vendor_companies:
     | { company_name: string; city: string; state: string }[]
@@ -148,51 +158,6 @@ const navItems: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: "settings", label: "Settings", icon: Database },
 ];
 
-const previewModels = [
-  {
-    id: "laptop-generic",
-    name: "Generic Laptop 15.6-inch",
-    category: "Laptops",
-    triangles: 80000,
-    budgetKb: 3000,
-  },
-  {
-    id: "keyboard-generic",
-    name: "Mechanical Keyboard",
-    category: "Keyboards",
-    triangles: 40000,
-    budgetKb: 2500,
-  },
-  {
-    id: "mouse-generic",
-    name: "Ergonomic Wireless Mouse",
-    category: "Mice",
-    triangles: 40000,
-    budgetKb: 1800,
-  },
-  {
-    id: "charger-generic",
-    name: "65W GaN Fast Charger",
-    category: "Chargers",
-    triangles: 25000,
-    budgetKb: 1200,
-  },
-  {
-    id: "phone-case-generic",
-    name: "Shockproof Phone Case",
-    category: "Phone Cases",
-    triangles: 30000,
-    budgetKb: 1500,
-  },
-  {
-    id: "earbuds-generic",
-    name: "TWS Earbuds & Charging Case",
-    category: "Earbuds",
-    triangles: 35000,
-    budgetKb: 2000,
-  },
-];
-
 const formatNaira = (kobo: number) =>
   `₦${(Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
 const shortDate = (date: string) =>
@@ -223,14 +188,14 @@ async function fetchDashboardData(
   ] = await Promise.all([
     supabase
       .from("profiles")
-      .select("id, full_name, email, role, created_at")
+      .select("id, full_name, email, role, created_at, phone, gender, avatar_url")
       .neq("role", "super_admin")
       .order("created_at", { ascending: false })
       .limit(500),
     supabase
       .from("vendors")
       .select(
-        "id, profile_id, store_name, slug, status, created_at, whatsapp_phone, rejection_reason, vendor_companies(company_name, city, state)",
+        "id, profile_id, store_name, slug, status, created_at, whatsapp_phone, logo_url, brand_color, tagline, rejection_reason, vendor_companies(company_name, city, state)",
       )
       .order("created_at", { ascending: false })
       .limit(500),
@@ -373,6 +338,8 @@ export default function SuperAdminDashboard() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [viewingCustomer, setViewingCustomer] = useState<Profile | null>(null);
+  const [reviewingVendor, setReviewingVendor] = useState<Vendor | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -462,7 +429,7 @@ export default function SuperAdminDashboard() {
       window.sessionStorage.removeItem("techware-admin-auth-toast");
       showToast(
         "success",
-        "You are signed in to the Techware admin dashboard.",
+        "You have successfully signed in",
       );
     }
   }, [showToast]);
@@ -480,6 +447,7 @@ export default function SuperAdminDashboard() {
       await loadData();
     }
     setBusyId("");
+    return !actionError;
   };
 
   async function refreshDashboard() {
@@ -505,23 +473,15 @@ export default function SuperAdminDashboard() {
       },
       `Product ${status}.`,
     );
-  const updateVendor = (vendor: Vendor, status: "approved" | "rejected") =>
+  const updateVendor = (vendor: Vendor, status: "approved" | "rejected" | "suspended", rejectionReason = "") =>
     runAdminAction(
       vendor.id,
-      async () => {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        return supabase
-          .from("vendors")
-          .update({
-            status,
-            reviewed_by: user?.id || null,
-            reviewed_at: new Date().toISOString(),
-          })
-          .eq("id", vendor.id);
-      },
-      `Vendor ${status}.`,
+      () => supabase.rpc("review_vendor_application", {
+        p_vendor_id: vendor.id,
+        p_status: status,
+        p_rejection_reason: status === "rejected" ? rejectionReason : null,
+      }),
+      `Vendor ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "suspended"}.`,
     );
   const updateOrderStatus = (orderId: string, status: string) =>
     runAdminAction(
@@ -1305,8 +1265,7 @@ export default function SuperAdminDashboard() {
                         3D model pipeline
                       </h3>
                       <p className="mt-1 text-xs text-slate-400">
-                        Preview readiness and GLB asset status for the six
-                        generic models
+                        Products with a model path in the live catalog
                       </p>
                     </div>
                     <a
@@ -1317,7 +1276,7 @@ export default function SuperAdminDashboard() {
                     </a>
                   </div>
                   <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
-                    {previewModels.map((model) => (
+                    {linkedModelProducts.map((model) => (
                       <article
                         key={model.id}
                         className="rounded-xl border border-slate-100 p-4"
@@ -1325,46 +1284,43 @@ export default function SuperAdminDashboard() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p className="text-xs font-bold text-[#0b1b3f]">
-                              {model.name}
+                              {model.title}
                             </p>
                             <p className="mt-1 font-mono text-[10px] text-slate-400">
-                              {model.id}
+                              {model.model_3d_path}
                             </p>
                           </div>
-                          <StatusPill value="preview_ready" />
+                          <StatusPill value={model.status} />
                         </div>
                         <div className="mt-4 grid grid-cols-2 gap-2 text-[10px]">
                           <div className="rounded-lg bg-slate-50 p-2">
                             <span className="block text-slate-400">
-                              Triangle budget
+                              Category
                             </span>
                             <b className="mt-1 block text-slate-700">
-                              {model.triangles.toLocaleString()}
+                              {firstRelated(model.categories)?.name || "Uncategorized"}
                             </b>
                           </div>
                           <div className="rounded-lg bg-slate-50 p-2">
                             <span className="block text-slate-400">
-                              Size budget
+                              Product status
                             </span>
                             <b className="mt-1 block text-slate-700">
-                              {model.budgetKb.toLocaleString()} KB
+                              {cap(model.status)}
                             </b>
                           </div>
                         </div>
                         <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
                           <span className="text-[10px] text-slate-500">
-                            GLB export
+                            3D asset path
                           </span>
-                          <StatusPill value="not_exported" />
+                          <span className="max-w-[55%] truncate font-mono text-[10px] text-slate-500" title={model.model_3d_path || ""}>{model.model_3d_path}</span>
                         </div>
                       </article>
                     ))}
                   </div>
                   <div className="border-t border-blue-100 bg-blue-50/50 px-5 py-4 text-xs leading-5 text-blue-900">
-                    Current project state: the `/dev/models` viewer has six
-                    procedural previews. There is no `tools/3d` generator, GLB
-                    output, manifest, optimizer or validator in this checkout,
-                    so the dashboard reports export as pending.
+                    The list above is based on product records currently stored in the database.
                   </div>
                 </section>
               )}
@@ -1523,16 +1479,7 @@ export default function SuperAdminDashboard() {
               )}
 
               {section === "categories" && (
-                <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-[0_4px_20px_rgba(15,35,75,.035)]">
-                  <h3 className="font-extrabold text-[#0b1b3f]">
-                    Categories &amp; Collections
-                  </h3>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-                    Category and collection management is planned for the next
-                    dashboard phase. Existing categories can be assigned in the
-                    product editor.
-                  </p>
-                </section>
+                <CategoryCollectionManager onToast={showToast} />
               )}
               {section === "settings" && (
                 <section className="max-w-3xl rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_4px_20px_rgba(15,35,75,.035)]">
@@ -1759,6 +1706,15 @@ export default function SuperAdminDashboard() {
                               </td>
                               <td className="px-5 py-3.5">
                                 <div className="flex justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setReviewingVendor(row)}
+                                    aria-label={`Review ${row.store_name}`}
+                                    title="View vendor application details"
+                                    className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                                  >
+                                    <Eye size={15} />
+                                  </button>
                                   {row.status !== "approved" && (
                                     <button
                                       disabled={busyId === row.id}
@@ -1768,17 +1724,6 @@ export default function SuperAdminDashboard() {
                                       className="rounded-lg bg-emerald-50 px-2.5 py-2 font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
                                     >
                                       Approve
-                                    </button>
-                                  )}
-                                  {row.status !== "rejected" && (
-                                    <button
-                                      disabled={busyId === row.id}
-                                      onClick={() =>
-                                        void updateVendor(row, "rejected")
-                                      }
-                                      className="rounded-lg bg-rose-50 px-2.5 py-2 font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                                    >
-                                      <X size={14} />
                                     </button>
                                   )}
                                 </div>
@@ -1949,6 +1894,7 @@ export default function SuperAdminDashboard() {
                           <th className="px-4 py-3">Orders</th>
                           <th className="px-4 py-3">Total value</th>
                           <th className="px-5 py-3">Joined</th>
+                          <th className="px-4 py-3 text-right">Details</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1982,13 +1928,16 @@ export default function SuperAdminDashboard() {
                               <td className="px-5 py-3.5 text-slate-400">
                                 {shortDate(customer.created_at)}
                               </td>
+                              <td className="px-4 py-3.5 text-right">
+                                <button type="button" onClick={() => setViewingCustomer(customer)} aria-label={`View ${customer.full_name || customer.email} details`} title="View customer details" className="inline-grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"><Eye size={16}/></button>
+                              </td>
                             </tr>
                           );
                         })}
                         {filteredCustomers.length === 0 && (
                           <tr>
                             <td
-                              colSpan={5}
+                              colSpan={6}
                               className="px-5 py-10 text-center text-slate-400"
                             >
                               No customers match this search.
@@ -2012,6 +1961,26 @@ export default function SuperAdminDashboard() {
           </footer>
         </main>
       </div>
+      {reviewingVendor && (
+        <VendorReviewPanel
+          vendor={reviewingVendor}
+          onClose={() => setReviewingVendor(null)}
+          onStatusUpdate={(status, reason) => updateVendor(reviewingVendor, status, reason)}
+        />
+      )}
+      {viewingCustomer && (() => {
+        const customerOrders = data.orders.filter((order) => order.user_id === viewingCustomer.id);
+        const latestAddress = customerOrders[0]?.delivery_address;
+        return <div className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setViewingCustomer(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="customer-details-title" onClick={(event) => event.stopPropagation()} className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:max-w-2xl sm:rounded-2xl sm:p-7">
+            <div className="flex items-start justify-between gap-4"><div className="flex items-center gap-3"><span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full bg-blue-50 text-sm font-bold text-blue-700">{viewingCustomer.avatar_url ? <><span className="sr-only">Customer photo</span><img src={viewingCustomer.avatar_url} alt="" className="h-full w-full object-cover"/></> : (viewingCustomer.full_name || viewingCustomer.email).slice(0, 1).toUpperCase()}</span><div><p className="text-xs font-bold uppercase tracking-wider text-blue-600">Customer profile</p><h2 id="customer-details-title" className="mt-1 text-xl font-black text-[#0b1b3f]">{viewingCustomer.full_name || 'New customer'}</h2></div></div><button type="button" onClick={() => setViewingCustomer(null)} aria-label="Close customer details" className="grid h-9 w-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><X size={18}/></button></div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {[['Email', viewingCustomer.email], ['Phone', viewingCustomer.phone || 'Not provided'], ['Gender', viewingCustomer.gender?.replaceAll('_', ' ') || 'Not provided'], ['Joined', shortDate(viewingCustomer.created_at)], ['Recent delivery city', latestAddress?.city || 'Not available'], ['Recent delivery state', latestAddress?.state || 'Not available']].map(([label, value]) => <div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-1 break-words text-sm font-semibold capitalize text-slate-700">{value}</p></div>)}
+            </div>
+            <div className="mt-6"><h3 className="text-sm font-extrabold text-[#0b1b3f]">Orders ({customerOrders.length})</h3>{customerOrders.length === 0 ? <p className="mt-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">This customer has not placed an order yet.</p> : <div className="mt-3 space-y-2">{customerOrders.map((order) => <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 p-3"><div><p className="text-xs font-bold text-slate-700">{order.id.slice(0, 8).toUpperCase()} · {shortDate(order.created_at)}</p><p className="mt-1 text-[11px] capitalize text-slate-400">{order.status} · payment {order.payment_status}</p></div><p className="text-sm font-bold text-[#0b1b3f]">{formatNaira(Number(order.total || 0))}</p></div>)}</div>}</div>
+          </section>
+        </div>;
+      })()}
       <ConfirmDialog
         open={confirmLogout}
         title="Log out of Techware?"

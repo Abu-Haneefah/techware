@@ -2,16 +2,16 @@ import Link from 'next/link'
 import { ChevronRight, Store, Users, TrendingUp, Shield, CheckCircle, ArrowRight, Star } from 'lucide-react'
 
 const STEPS = [
-  { step: '01', title: 'Create Your Account', desc: 'Sign up and start your vendor application with your basic details.' },
-  { step: '02', title: 'Submit Business Details', desc: 'Provide your company info, CAC registration number, and upload your documents.' },
-  { step: '03', title: 'Get Approved', desc: 'Our team reviews your application within 2–5 business days.' },
-  { step: '04', title: 'Start Selling', desc: 'List your products with photos, descriptions, specs and pricing in Naira.' },
+  { step: '01', title: 'Your Profile', desc: 'Sign in and confirm your contact details.' },
+  { step: '02', title: 'Business Details', desc: 'Add your business address, contacts, CAC number and product categories.' },
+  { step: '03', title: 'Store Branding', desc: 'Add your logo and brand color. CAC certificate upload can be completed later.' },
+  { step: '04', title: 'Review & Sell', desc: 'Techware reviews your application before you start listing products.' },
 ]
 
 const BENEFITS = [
   { icon: Users, title: '10,000+ Buyers', desc: 'Access our growing customer base across Nigeria.' },
   { icon: TrendingUp, title: 'Grow Your Sales', desc: 'Powerful dashboard with analytics and order management.' },
-  { icon: Shield, title: 'Secure Payments', desc: 'Get paid reliably with our integrated payment system.' },
+  { icon: Shield, title: 'Direct Vendor Orders', desc: 'Customers contact your store on WhatsApp to confirm orders and payment.' },
   { icon: Store, title: 'Your Own Storefront', desc: 'A branded store page to showcase your products.' },
 ]
 

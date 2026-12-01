@@ -8,8 +8,9 @@ import {
   RefreshCcw, Star, ChevronLeft, ChevronRight as ChevronRightIcon,
   CheckCircle, Minus, Plus, MessageCircle, X
 } from 'lucide-react'
-import { getProductBySlug, getRelatedProducts } from '@/lib/mock-data'
-import { getLiveProductBySlug } from '@/lib/supabase-service'
+import { getLiveProductBySlug, getLiveProducts } from '@/lib/supabase-service'
+import type { LiveProduct } from '@/lib/supabase-service'
+import { createClient } from '@/lib/supabase/client'
 import ProductCard from '@/components/ui/ProductCard'
 import Product3DViewer, { type ModelType } from '@/components/3d/Product3DViewer'
 import { useShop } from '@/context/ShopContext'
@@ -30,31 +31,45 @@ function formatPrice(kobo: number) {
   return '₦' + (kobo / 100).toLocaleString('en-NG')
 }
 
-// Mock reviews
-const MOCK_REVIEWS = [
-  { id: '1', name: 'Chukwuemeka O.', rating: 5, date: 'Nov 2024', comment: 'Excellent laptop! Fast delivery, genuine product, exactly as described. The battery life is impressive — lasted almost 10 hours on my first use.', verified: true },
-  { id: '2', name: 'Fatima A.', rating: 5, date: 'Oct 2024', comment: 'Very happy with my purchase. Techware packaging was secure and the laptop arrived in perfect condition. Would recommend to everyone.', verified: true },
-  { id: '3', name: 'Biodun K.', rating: 4, date: 'Oct 2024', comment: 'Good laptop for the price. Runs smoothly for my office work. Shipping took 2 days, which was faster than expected.', verified: true },
-]
+type ProductReview = { id: string; rating: number; comment: string | null; created_at: string; order_item_id: string | null }
 
 export default function ProductDetailPage() {
   const params = useParams()
   const slug = params.slug as string
-  const [product, setProduct] = useState(getProductBySlug(slug))
+  const [product, setProduct] = useState<LiveProduct | null>(null)
+  const [productLoading, setProductLoading] = useState(true)
+  const [related, setRelated] = useState<LiveProduct[]>([])
+  const [reviews, setReviews] = useState<ProductReview[]>([])
+  const [reviewsLoading, setReviewsLoading] = useState(false)
 
   useEffect(() => {
     let mounted = true
+    setProduct(null)
+    setProductLoading(true)
     if (slug) {
-      getLiveProductBySlug(slug).then((live) => {
-        if (mounted && live) {
-          setProduct(live)
-        }
+      void getLiveProductBySlug(slug).then((live) => {
+        if (mounted) { setProduct(live); setProductLoading(false) }
       })
+    } else {
+      setProductLoading(false)
     }
     return () => {
       mounted = false
     }
   }, [slug])
+
+  useEffect(() => {
+    if (!product) return
+    let mounted = true
+    void getLiveProducts().then((products) => {
+      if (mounted) setRelated(products.filter((item) => item.id !== product.id && item.category === product.category).slice(0, 4))
+    })
+    setReviewsLoading(true)
+    void createClient().from('reviews').select('id, rating, comment, created_at, order_item_id').eq('product_id', product.id).order('created_at', { ascending: false }).then(({ data }) => {
+      if (mounted) { setReviews((data || []) as ProductReview[]); setReviewsLoading(false) }
+    })
+    return () => { mounted = false }
+  }, [product])
 
   const [currentImage, setCurrentImage] = useState(0)
   const [quantity, setQuantity] = useState(1)
@@ -64,6 +79,8 @@ export default function ProductDetailPage() {
 
   const { addToCart, toggleWishlist, isInWishlist } = useShop()
   const isWishlisted = product ? isInWishlist(product.id) : false
+
+  if (!product && productLoading) return <div className="grid min-h-[50vh] place-items-center text-sm text-gray-500">Loading product…</div>
 
   if (!product) {
     return (
@@ -78,7 +95,6 @@ export default function ProductDetailPage() {
     )
   }
 
-  const related = getRelatedProducts(product.id, product.category)
   const discount = product.compare_at_price
     ? Math.round((1 - product.price / product.compare_at_price) * 100)
     : null
@@ -117,7 +133,7 @@ export default function ProductDetailPage() {
           <div className="grid lg:grid-cols-2 gap-0">
 
             {/* Image gallery */}
-            <div className="p-6 md:p-8 bg-gray-50 border-b lg:border-b-0 lg:border-r border-gray-100">
+            <div className="bg-gray-50 p-3 sm:p-5 md:p-8 border-b lg:border-b-0 lg:border-r border-gray-100">
               {/* View Mode Toggle: Photos vs 3D */}
               <div className="flex items-center justify-between mb-4">
                 <div className="inline-flex items-center p-1 rounded-2xl bg-white border border-gray-200/80 shadow-sm">
@@ -160,11 +176,7 @@ export default function ProductDetailPage() {
                   {/* Main image */}
                   <div className="relative rounded-2xl overflow-hidden bg-white aspect-square mb-4 shadow-sm group">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={product.images[currentImage]}
-                      alt={product.title}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
+                    {product.images[currentImage] ? <img src={product.images[currentImage]} alt={product.title} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /> : <div className="grid h-full place-items-center text-sm text-gray-400">No product image available</div>}
 
                     {/* Nav arrows */}
                     {product.images.length > 1 && (
@@ -302,7 +314,7 @@ export default function ProductDetailPage() {
                 <button
                   onClick={handleAddToCart}
                   disabled={product.stock_quantity === 0}
-                  className={`btn-primary flex-1 py-3.5 text-sm transition-all duration-300 ${addedToCart ? 'bg-tw-green hover:bg-tw-green-dark' : ''}`}
+                  className={`btn-primary h-10 flex-1 rounded-lg px-3 py-2 text-xs transition-all duration-300 sm:h-12 sm:rounded-xl sm:px-5 sm:py-3 sm:text-sm ${addedToCart ? 'bg-tw-green hover:bg-tw-green-dark' : ''}`}
                 >
                   {addedToCart ? (
                     <><CheckCircle size={18} /> Added to Cart!</>
@@ -373,7 +385,7 @@ export default function ProductDetailPage() {
                     : 'border-transparent text-gray-500 hover:text-tw-navy'
                 }`}
               >
-                {tab === 'specs' ? 'Specifications' : tab === 'reviews' ? `Reviews (${MOCK_REVIEWS.length})` : 'Warranty'}
+                {tab === 'specs' ? 'Specifications' : tab === 'reviews' ? `Reviews (${reviews.length})` : 'Warranty'}
               </button>
             ))}
           </div>
@@ -413,7 +425,7 @@ export default function ProductDetailPage() {
                         <div className="flex-1 h-2 rounded-full bg-gray-200">
                           <div
                             className="h-2 rounded-full bg-amber-400"
-                            style={{ width: s === 5 ? '70%' : s === 4 ? '20%' : s === 3 ? '7%' : '3%' }}
+                            style={{ width: reviews.length ? `${reviews.filter((review) => review.rating === s).length / reviews.length * 100}%` : '0%' }}
                           />
                         </div>
                       </div>
@@ -421,13 +433,13 @@ export default function ProductDetailPage() {
                   </div>
                 </div>
 
-                {MOCK_REVIEWS.map((review) => (
+                {reviewsLoading ? <p className="text-sm text-gray-500">Loading reviews…</p> : reviews.length === 0 ? <p className="text-sm text-gray-500">There are no reviews for this product yet.</p> : reviews.map((review) => (
                   <div key={review.id} className="border-b border-gray-100 pb-6 last:border-0 last:pb-0">
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm text-tw-navy">{review.name}</span>
-                          {review.verified && (
+                          <span className="font-semibold text-sm text-tw-navy">Verified customer</span>
+                          {review.order_item_id && (
                             <span className="inline-flex items-center gap-1 text-xs text-tw-green font-medium">
                               <CheckCircle size={12} /> Verified
                             </span>
@@ -439,11 +451,11 @@ export default function ProductDetailPage() {
                               <Star key={s} size={12} className={s <= review.rating ? 'text-amber-400 fill-amber-400' : 'text-gray-200 fill-gray-200'} />
                             ))}
                           </div>
-                          <span className="text-xs text-gray-400">{review.date}</span>
+                          <span className="text-xs text-gray-400">{new Date(review.created_at).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' })}</span>
                         </div>
                       </div>
                     </div>
-                    <p className="text-sm text-gray-600 leading-relaxed">{review.comment}</p>
+                    {review.comment && <p className="text-sm text-gray-600 leading-relaxed">{review.comment}</p>}
                   </div>
                 ))}
               </div>

@@ -1,140 +1,71 @@
+'use client'
+
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Laptop, Keyboard, Mouse, Plug, Smartphone, Headphones, ArrowRight } from 'lucide-react'
+import { getLiveCategories, getLiveProducts } from '@/lib/supabase-service'
 
-const CATEGORIES = [
-  {
-    id: 'laptops',
-    name: 'Laptops',
-    description: 'Dell, HP, Lenovo & more',
-    icon: Laptop,
-    href: '/category/laptops',
-    count: '200+ items',
-    featured: true,
-    gradient: 'from-tw-blue to-tw-navy',
-    textColor: 'text-white',
-  },
-  {
-    id: 'keyboards',
-    name: 'Keyboards',
-    description: 'Mechanical & membrane',
-    icon: Keyboard,
-    href: '/category/keyboards',
-    count: '50+ items',
-    featured: false,
-    gradient: 'from-purple-500 to-purple-700',
-    textColor: 'text-white',
-  },
-  {
-    id: 'mice',
-    name: 'Mice',
-    description: 'Wired & wireless',
-    icon: Mouse,
-    href: '/category/mice',
-    count: '30+ items',
-    featured: false,
-    gradient: 'from-orange-400 to-orange-600',
-    textColor: 'text-white',
-  },
-  {
-    id: 'chargers',
-    name: 'Chargers',
-    description: 'USB-C, fast charging',
-    icon: Plug,
-    href: '/category/chargers',
-    count: '80+ items',
-    featured: false,
-    gradient: 'from-tw-green-dark to-emerald-700',
-    textColor: 'text-white',
-  },
-  {
-    id: 'phone-cases',
-    name: 'Phone Cases',
-    description: 'All major brands',
-    icon: Smartphone,
-    href: '/category/phone-cases',
-    count: '120+ items',
-    featured: false,
-    gradient: 'from-pink-500 to-rose-600',
-    textColor: 'text-white',
-  },
-  {
-    id: 'earbuds',
-    name: 'Earbuds',
-    description: 'TWS & wired',
-    icon: Headphones,
-    href: '/category/earbuds',
-    count: '40+ items',
-    featured: false,
-    gradient: 'from-cyan-500 to-cyan-700',
-    textColor: 'text-white',
-  },
+const visuals = [
+  { Icon: Laptop, gradient: 'from-blue-600 to-slate-900' },
+  { Icon: Keyboard, gradient: 'from-purple-500 to-purple-700' },
+  { Icon: Mouse, gradient: 'from-orange-400 to-orange-600' },
+  { Icon: Plug, gradient: 'from-emerald-600 to-emerald-800' },
+  { Icon: Smartphone, gradient: 'from-pink-500 to-rose-600' },
+  { Icon: Headphones, gradient: 'from-cyan-500 to-cyan-700' },
 ]
 
 export default function FeaturedCategories() {
+  const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string; description?: string | null }>>([])
+  const [counts, setCounts] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    let mounted = true
+    void Promise.all([getLiveCategories(), getLiveProducts()]).then(([liveCategories, products]) => {
+      if (!mounted) return
+      setCategories(liveCategories)
+      setCounts(products.reduce<Record<string, number>>((result, product) => {
+        result[product.category] = (result[product.category] || 0) + 1
+        return result
+      }, {}))
+    })
+    return () => { mounted = false }
+  }, [])
+
   return (
     <section className="section-padding bg-tw-grey" aria-label="Product categories">
       <div className="container-max">
-        {/* Header */}
-        <div className="flex items-end justify-between mb-8">
+        <div className="mb-8 flex items-end justify-between">
           <div>
             <h2 className="section-title">Shop by Category</h2>
-            <p className="section-subtitle">Everything tech, all in one place.</p>
+            <p className="section-subtitle">Browse the categories currently in our marketplace.</p>
           </div>
-          <Link
-            href="/categories"
-            className="hidden md:flex items-center gap-1.5 text-sm font-semibold text-tw-blue hover:text-tw-blue-dark transition-colors duration-150"
-          >
+          <Link href="/categories" className="hidden items-center gap-1.5 text-sm font-semibold text-tw-blue hover:text-tw-blue-dark transition-colors duration-150 md:flex">
             All categories <ArrowRight size={16} />
           </Link>
         </div>
-
-        {/* Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {CATEGORIES.map(({ id, name, description, icon: Icon, href, count, gradient }) => (
-            <Link
-              key={id}
-              href={href}
-              className="group relative overflow-hidden rounded-2xl shadow-card hover:shadow-card-hover transition-all duration-300 hover:-translate-y-1 aspect-[3/4] sm:aspect-[2/3] lg:aspect-auto lg:h-48"
-            >
-              {/* Gradient background */}
-              <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-90 group-hover:opacity-100 transition-opacity duration-300`} />
-
-              {/* Subtle pattern */}
-              <div
-                className="absolute inset-0 opacity-10"
-                style={{
-                  backgroundImage: 'radial-gradient(circle at 20% 80%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)',
-                  backgroundSize: '20px 20px',
-                }}
-              />
-
-              {/* Content */}
-              <div className="relative z-10 p-4 h-full flex flex-col justify-between">
-                <div>
-                  <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform duration-300">
-                    <Icon size={22} className="text-white" />
+        {categories.length === 0 ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-gray-500">No categories are available yet.</p> : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
+            {categories.map((category, index) => {
+              const { Icon, gradient } = visuals[index % visuals.length]
+              const count = counts[category.slug] || 0
+              return <Link key={category.id} href={`/category/${category.slug}`} className="group relative aspect-[3/4] overflow-hidden rounded-2xl shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-card-hover sm:aspect-[2/3] lg:aspect-auto lg:h-48">
+                <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-90 transition-opacity group-hover:opacity-100`} />
+                <div className="relative z-10 flex h-full flex-col justify-between p-3 sm:p-4">
+                  <div>
+                    <div className="mb-2 grid h-9 w-9 place-items-center rounded-xl bg-white/20 sm:mb-3 sm:h-10 sm:w-10"><Icon size={20} className="text-white" /></div>
+                    <h3 className="text-sm font-bold text-white sm:text-base">{category.name}</h3>
+                    {category.description && <p className="mt-0.5 hidden text-xs text-white/70 sm:block">{category.description}</p>}
                   </div>
-                  <h3 className="text-white font-bold text-sm md:text-base">{name}</h3>
-                  <p className="text-white/70 text-xs mt-0.5 hidden sm:block">{description}</p>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-white/60 text-xs">{count}</span>
-                  <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center group-hover:bg-white/30 transition-colors duration-150">
-                    <ArrowRight size={12} className="text-white" />
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-white/70 sm:text-xs">{count} {count === 1 ? 'item' : 'items'}</span>
+                    <span className="grid h-6 w-6 place-items-center rounded-full bg-white/20"><ArrowRight size={12} className="text-white" /></span>
                   </div>
                 </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-
-        {/* Mobile: all categories link */}
-        <div className="mt-6 text-center md:hidden">
-          <Link href="/categories" className="btn-outline text-sm py-2.5">
-            View All Categories <ArrowRight size={16} />
-          </Link>
-        </div>
+              </Link>
+            })}
+          </div>
+        )}
+        <div className="mt-6 text-center md:hidden"><Link href="/categories" className="btn-outline h-10 px-4 py-2 text-sm">View all categories <ArrowRight size={15} /></Link></div>
       </div>
     </section>
   )

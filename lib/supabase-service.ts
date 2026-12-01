@@ -1,5 +1,4 @@
 import { createClient } from '@/lib/supabase/client'
-import { ALL_PRODUCTS } from '@/lib/mock-data'
 import type { ProductCardData } from '@/components/ui/ProductCard'
 
 export interface LiveProduct extends ProductCardData {
@@ -10,6 +9,28 @@ export interface LiveProduct extends ProductCardData {
   warranty_info: string
   stock_quantity: number
   vendorId?: string | null
+  created_at?: string
+}
+
+export interface LiveCollection {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  display_order: number
+  auto_new_arrivals: boolean
+  productIds: string[]
+}
+
+export interface LiveVendor {
+  id: string
+  slug: string
+  store_name: string
+  tagline: string | null
+  description: string | null
+  logo_url: string | null
+  whatsapp_phone: string | null
+  created_at: string
 }
 
 // Transform database row into frontend product shape
@@ -17,34 +38,35 @@ function mapDbProduct(row: Record<string, unknown>): LiveProduct {
   const productImages = (row.product_images as Array<{ url: string; display_order: number }>) || []
   const images = productImages.length > 0
     ? productImages.sort((a, b) => a.display_order - b.display_order).map((img) => img.url)
-    : ['https://images.unsplash.com/photo-1593642632559-0c6d3fc62b89?w=600&q=80']
+    : []
 
   const brandObj = row.brands as { name?: string } | null
   const catObj = row.categories as { slug?: string } | null
-  const brandName = brandObj?.name || 'Techware'
-  const categorySlug = catObj?.slug || 'laptops'
+  const brandName = brandObj?.name || '—'
+  const categorySlug = catObj?.slug || ''
 
   // Extract human-friendly specs
   const specsObj = (row.specifications as Record<string, string>) || {}
   const specsString = Object.entries(specsObj)
     .slice(0, 2)
     .map(([_, v]) => v)
-    .join(' · ') || 'Verified Specs'
+    .join(' · ')
 
   return {
     id: String(row.id),
     title: String(row.title),
     slug: String(row.slug),
     vendorId: row.vendor_id ? String(row.vendor_id) : null,
+    created_at: row.created_at ? String(row.created_at) : undefined,
     brand: brandName,
     price: Number(row.price),
     compare_at_price: row.compare_at_price ? Number(row.compare_at_price) : undefined,
     condition: row.condition as LiveProduct['condition'],
     condition_label: row.condition === 'custom' ? String(row.custom_condition || 'Custom condition') : undefined,
-    average_rating: Number(row.average_rating) || 4.8,
-    review_count: Number(row.review_count) || 12,
+    average_rating: Number(row.average_rating) || 0,
+    review_count: Number(row.review_count) || 0,
     stock_quantity: Number(row.stock_quantity) || 0,
-    image: images[0],
+    image: images[0] || '',
     images,
     badge: row.compare_at_price ? 'Special Offer' : undefined,
     badge_color: 'bg-tw-blue text-white',
@@ -52,19 +74,23 @@ function mapDbProduct(row: Record<string, unknown>): LiveProduct {
     category: categorySlug,
     description: String(row.description || ''),
     specifications: specsObj,
-    warranty_info: String(row.warranty_info || '1 Year Techware Warranty'),
+    warranty_info: String(row.warranty_info || 'Warranty information not provided.'),
   }
 }
 
 /**
- * Fetch all approved products from Supabase (falls back to mock data if empty or error)
+ * Fetch approved products from Supabase.
  */
-export async function getLiveProducts(): Promise<LiveProduct[]> {
-  try {
-    const supabase = createClient()
-    const { data, error } = await supabase
-      .from('products')
-      .select(`
+let liveProductsRequest: Promise<LiveProduct[]> | null = null
+
+export function getLiveProducts(): Promise<LiveProduct[]> {
+  if (liveProductsRequest) return liveProductsRequest
+  liveProductsRequest = (async () => {
+    try {
+      const supabase = createClient()
+      const { data, error } = await supabase
+        .from('products')
+        .select(`
         id,
         vendor_id,
         title,
@@ -80,21 +106,21 @@ export async function getLiveProducts(): Promise<LiveProduct[]> {
         average_rating,
         review_count,
         status,
+        created_at,
         categories ( id, name, slug ),
         brands ( id, name, slug ),
         product_images ( url, display_order, is_primary )
-      `)
-      .eq('status', 'approved')
-      .order('created_at', { ascending: false })
+        `)
+        .eq('status', 'approved')
+        .order('created_at', { ascending: false })
 
-    if (error || !data || data.length === 0) {
-      return ALL_PRODUCTS
+      if (error) throw error
+      return (data || []).map(mapDbProduct)
+    } catch {
+      return []
     }
-
-    return data.map(mapDbProduct)
-  } catch {
-    return ALL_PRODUCTS
-  }
+  })().finally(() => { liveProductsRequest = null })
+  return liveProductsRequest
 }
 
 /**
@@ -121,20 +147,20 @@ export async function getLiveProductBySlug(slug: string): Promise<LiveProduct | 
         average_rating,
         review_count,
         status,
+        created_at,
         categories ( id, name, slug ),
         brands ( id, name, slug ),
         product_images ( url, display_order, is_primary )
       `)
       .eq('slug', slug)
+      .eq('status', 'approved')
       .single()
 
-    if (error || !data) {
-      return ALL_PRODUCTS.find((p) => p.slug === slug) ?? null
-    }
+    if (error || !data) return null
 
     return mapDbProduct(data)
   } catch {
-    return ALL_PRODUCTS.find((p) => p.slug === slug) ?? null
+    return null
   }
 }
 
@@ -147,19 +173,47 @@ export async function getLiveCategories() {
     const { data, error } = await supabase
       .from('categories')
       .select('id, name, slug, description, image_url, display_order')
+      .eq('is_active', true)
       .order('display_order', { ascending: true })
 
-    if (error || !data || data.length === 0) {
-      return [
-        { id: '1', name: 'Laptops', slug: 'laptops' },
-        { id: '2', name: 'Keyboards', slug: 'keyboards' },
-        { id: '3', name: 'Mice', slug: 'mice' },
-        { id: '4', name: 'Chargers', slug: 'chargers' },
-        { id: '5', name: 'Phone Cases', slug: 'phone-cases' },
-        { id: '6', name: 'Earbuds', slug: 'earbuds' },
-      ]
+    if (error) throw error
+    return data || []
+  } catch {
+    return []
+  }
+}
+
+/** Fetch visible curated collections and their manually assigned products. */
+export async function getLiveCollections(): Promise<LiveCollection[]> {
+  try {
+    const supabase = createClient()
+    const [{ data: collections, error: collectionsError }, { data: assignments, error: assignmentsError }] = await Promise.all([
+      supabase.from('collections').select('id, name, slug, description, display_order, auto_new_arrivals').eq('is_active', true).order('display_order', { ascending: true }),
+      supabase.from('product_collections').select('collection_id, product_id'),
+    ])
+    if (collectionsError) throw collectionsError
+    if (assignmentsError) throw assignmentsError
+    const productIdsByCollection = new Map<string, string[]>()
+    for (const assignment of assignments || []) {
+      productIdsByCollection.set(assignment.collection_id, [...(productIdsByCollection.get(assignment.collection_id) || []), assignment.product_id])
     }
-    return data
+    return (collections || []).map((collection) => ({ ...collection, productIds: productIdsByCollection.get(collection.id) || [] }))
+  } catch {
+    return []
+  }
+}
+
+/** Fetch public, approved vendor storefront details. */
+export async function getLiveVendors(): Promise<LiveVendor[]> {
+  try {
+    const supabase = createClient()
+    const { data, error } = await supabase
+      .from('vendors')
+      .select('id, slug, store_name, tagline, description, logo_url, whatsapp_phone, created_at')
+      .eq('status', 'approved')
+      .order('store_name', { ascending: true })
+    if (error) throw error
+    return (data || []) as LiveVendor[]
   } catch {
     return []
   }
@@ -169,102 +223,86 @@ export async function getLiveCategories() {
  * Submit vendor registration to Supabase
  */
 export async function submitVendorApplication(formData: {
-  fullName: string
+  firstName: string
+  lastName: string
   email: string
   phone: string
-  personalAddress: string
-  idType: string
-  idNumber: string
+  gender: string | null
   companyName: string
   businessType: string
   cacNumber: string
   businessEmail: string
-  businessPhone?: string
+  businessPhone: string
   businessAddress: string
   city: string
   state: string
   categories: string[]
-  cacDocName: string
-  idDocName: string
-  taxDocName?: string
+  logoUrl: string
+  brandColor: string
+  tagline: string
 }) {
   const supabase = createClient()
-  const randomRef = `TW-VND-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
   const slug = formData.companyName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '') || `vendor-${Date.now()}`
 
-  try {
-    const { data: { user } } = await supabase.auth.getUser()
-    const profileId = user?.id
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) throw new Error('Sign in to your Techware account before applying as a vendor.')
+  const { data: existingVendor } = await supabase.from('vendors').select('id, status').eq('profile_id', user.id).maybeSingle()
+  if (existingVendor) throw new Error(`A vendor application already exists with status: ${existingVendor.status}.`)
 
-    if (profileId) {
-      // 1. Insert into vendors
-      const { data: vendorData, error: vendorError } = await supabase
-        .from('vendors')
-        .insert({
-          profile_id: profileId,
-          store_name: formData.companyName,
-          slug: `${slug}-${Math.floor(Math.random() * 1000)}`,
-          status: 'pending',
-          step_progress: 4,
-          tagline: `${formData.categories.join(' · ')}`,
-          whatsapp_phone: formData.businessPhone || formData.phone,
-        })
-        .select('id')
-        .single()
+  const fullName = `${formData.firstName.trim()} ${formData.lastName.trim()}`
+  const { error: profileError } = await supabase.from('profiles').update({
+    full_name: fullName,
+    phone: formData.phone.trim(),
+    gender: formData.gender,
+  }).eq('id', user.id)
+  if (profileError) throw new Error(`Could not update your account profile: ${profileError.message}`)
 
-      if (!vendorError && vendorData) {
-        const vendorId = vendorData.id
+  const { data: vendor, error: vendorError } = await supabase.from('vendors').insert({
+    profile_id: user.id,
+    store_name: formData.companyName.trim(),
+    slug: `${slug}-${Math.floor(1000 + Math.random() * 9000)}`,
+    status: 'pending',
+    step_progress: 3,
+    tagline: formData.tagline.trim() || formData.categories.join(' · '),
+    whatsapp_phone: formData.businessPhone.trim(),
+    logo_url: formData.logoUrl || null,
+    brand_color: formData.brandColor,
+  }).select('id').single()
+  if (vendorError || !vendor) throw new Error(vendorError?.message || 'Could not create your vendor application.')
 
-        // 2. Insert personal details
-        await supabase.from('vendor_personal_details').insert({
-          vendor_id: vendorId,
-          full_name: formData.fullName,
-          phone: formData.phone,
-          email: formData.email,
-          address: formData.personalAddress,
-          id_type: formData.idType,
-          id_number: formData.idNumber,
-        })
-
-        // 3. Insert company details
-        await supabase.from('vendor_companies').insert({
-          vendor_id: vendorId,
-          company_name: formData.companyName,
-          cac_number: formData.cacNumber,
-          business_type: formData.businessType,
-          address: formData.businessAddress,
-          city: formData.city,
-          state: formData.state,
-          email: formData.businessEmail || formData.email,
-          phone: formData.businessPhone || formData.phone,
-          categories: formData.categories,
-        })
-
-        // 4. Insert documents
-        await supabase.from('vendor_documents').insert([
-          {
-            vendor_id: vendorId,
-            doc_type: 'cac_certificate',
-            file_name: formData.cacDocName,
-            storage_path: `vendor-docs/${vendorId}/cac.pdf`,
-          },
-          {
-            vendor_id: vendorId,
-            doc_type: 'id_card',
-            file_name: formData.idDocName,
-            storage_path: `vendor-docs/${vendorId}/id.jpg`,
-          },
-        ])
-      }
-    }
-  } catch (err) {
-    console.warn('Vendor submission saved with local reference:', err)
+  const vendorId = vendor.id
+  const [personalResult, businessResult] = await Promise.all([
+    supabase.from('vendor_personal_details').insert({
+      vendor_id: vendorId,
+      full_name: fullName,
+      phone: formData.phone.trim(),
+      email: formData.email,
+      gender: formData.gender,
+      id_type: null,
+      id_number: null,
+    }),
+    supabase.from('vendor_companies').insert({
+      vendor_id: vendorId,
+      company_name: formData.companyName.trim(),
+      cac_number: formData.cacNumber.trim(),
+      business_type: formData.businessType,
+      address: formData.businessAddress.trim(),
+      city: formData.city.trim(),
+      state: formData.state,
+      email: formData.businessEmail.trim(),
+      phone: formData.businessPhone.trim(),
+      categories: formData.categories,
+    }),
+  ])
+  if (personalResult.error || businessResult.error) {
+    await supabase.from('vendors').delete().eq('id', vendorId)
+    throw new Error(personalResult.error?.message || businessResult.error?.message || 'Could not save vendor business details.')
   }
 
-  return { success: true, reference: randomRef }
+  return { success: true, vendorId }
 }
 
 export interface CreateOrderInput {
