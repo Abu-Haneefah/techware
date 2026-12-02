@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { LoaderCircle, Store } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -12,6 +12,10 @@ function GoogleIcon() {
 }
 
 export default function VendorLoginPage() {
+  return <Suspense fallback={<main className="grid min-h-[80vh] place-items-center bg-[#f4f7fb]"><LoaderCircle className="animate-spin text-blue-700"/></main>}><VendorLoginContent/></Suspense>
+}
+
+function VendorLoginContent() {
   const router = useRouter()
   const search = useSearchParams()
   const supabase = useMemo(() => createClient(), [])

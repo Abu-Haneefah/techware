@@ -12,8 +12,10 @@ export default async function VendorProductDetailsPage({ params }: { params: { i
   const { data: product } = await supabase.from('products').select('id, title, slug, description, price, compare_at_price, stock_quantity, status, rejection_reason, created_at, categories(name), brands(name), product_images(url, display_order, is_primary), video_url').eq('id', params.id).eq('vendor_id', vendor.id).maybeSingle()
   if (!product) notFound()
   const images = [...(product.product_images || [])].sort((a, b) => a.display_order - b.display_order)
-  const category = Array.isArray(product.categories) ? product.categories[0]?.name : product.categories?.name
-  const brand = Array.isArray(product.brands) ? product.brands[0]?.name : product.brands?.name
+  const categoryRelation = product.categories as unknown as { name: string } | { name: string }[] | null
+  const brandRelation = product.brands as unknown as { name: string } | { name: string }[] | null
+  const category = Array.isArray(categoryRelation) ? categoryRelation[0]?.name : categoryRelation?.name
+  const brand = Array.isArray(brandRelation) ? brandRelation[0]?.name : brandRelation?.name
   return <>
     <div className="mb-5"><Link href="/vendor/dashboard/products" className="inline-flex items-center gap-2 text-sm font-semibold" style={{ color: vendor.brand_color || '#1d4ed8' }}><ArrowLeft size={16}/>Products</Link><p className="mt-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Product review</p><h2 className="mt-1 text-2xl font-black text-[#0b1b3f]">{product.title}</h2></div>
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">

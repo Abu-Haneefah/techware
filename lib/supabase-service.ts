@@ -272,11 +272,18 @@ export async function submitVendorApplication(formData: {
     whatsapp_phone: formData.businessPhone.trim(),
     logo_url: formData.logoUrl || null,
     brand_color: formData.brandColor,
-    ...(existingVendor ? { rejection_reason: null, reviewed_at: null, reviewed_by: null } : { profile_id: user.id }),
   }
   const { data: vendor, error: vendorError } = existingVendor
-    ? await supabase.from('vendors').update(vendorPayload).eq('id', existingVendor.id).select('id').single()
-    : await supabase.from('vendors').insert(vendorPayload).select('id').single()
+    ? await supabase.from('vendors').update({
+      ...vendorPayload,
+      rejection_reason: null,
+      reviewed_at: null,
+      reviewed_by: null,
+    }).eq('id', existingVendor.id).select('id').single()
+    : await supabase.from('vendors').insert({
+      ...vendorPayload,
+      profile_id: user.id,
+    }).select('id').single()
   if (vendorError || !vendor) throw new Error(vendorError?.message || 'Could not create your vendor application.')
 
   const vendorId = vendor.id
