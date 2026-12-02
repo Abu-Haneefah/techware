@@ -13,6 +13,7 @@ import type { LiveProduct } from '@/lib/supabase-service'
 import { createClient } from '@/lib/supabase/client'
 import ProductCard from '@/components/ui/ProductCard'
 import Product3DViewer, { type ModelType } from '@/components/3d/Product3DViewer'
+import ProductReviewForm, { type SavedProductReview } from '@/components/product/ProductReviewForm'
 import { useShop } from '@/context/ShopContext'
 import { Sparkles, Eye as EyeIcon } from 'lucide-react'
 
@@ -31,7 +32,7 @@ function formatPrice(kobo: number) {
   return '₦' + (kobo / 100).toLocaleString('en-NG')
 }
 
-type ProductReview = { id: string; rating: number; comment: string | null; created_at: string; order_item_id: string | null }
+type ProductReview = SavedProductReview
 
 export default function ProductDetailPage() {
   const params = useParams()
@@ -65,7 +66,7 @@ export default function ProductDetailPage() {
       if (mounted) setRelated(products.filter((item) => item.id !== product.id && item.category === product.category).slice(0, 4))
     })
     setReviewsLoading(true)
-    void createClient().from('reviews').select('id, rating, comment, created_at, order_item_id').eq('product_id', product.id).order('created_at', { ascending: false }).then(({ data }) => {
+    void createClient().from('reviews').select('id, product_id, user_id, rating, comment, created_at, order_item_id').eq('product_id', product.id).order('created_at', { ascending: false }).then(({ data }) => {
       if (mounted) { setReviews((data || []) as ProductReview[]); setReviewsLoading(false) }
     })
     return () => { mounted = false }
@@ -105,6 +106,19 @@ export default function ProductDetailPage() {
       setAddedToCart(true)
       setTimeout(() => setAddedToCart(false), 2500)
     }
+  }
+
+  const reloadReviewData = async () => {
+    if (!product) return
+    const supabase = createClient()
+    setReviewsLoading(true)
+    const [{ data }, liveProduct] = await Promise.all([
+      supabase.from('reviews').select('id, product_id, user_id, rating, comment, created_at, order_item_id').eq('product_id', product.id).order('created_at', { ascending: false }),
+      getLiveProductBySlug(slug),
+    ])
+    setReviews((data || []) as ProductReview[])
+    if (liveProduct) setProduct(liveProduct)
+    setReviewsLoading(false)
   }
 
   return (
@@ -406,6 +420,7 @@ export default function ProductDetailPage() {
             {/* Reviews */}
             {activeTab === 'reviews' && (
               <div className="space-y-6">
+                <ProductReviewForm productId={product.id} returnTo={`/product/${slug}#reviews`} onSaved={() => void reloadReviewData()}/>
                 {/* Summary */}
                 <div className="flex items-center gap-6 p-5 bg-tw-grey rounded-2xl">
                   <div className="text-center">
@@ -438,7 +453,7 @@ export default function ProductDetailPage() {
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm text-tw-navy">Verified customer</span>
+                          <span className="font-semibold text-sm text-tw-navy">{review.order_item_id ? 'Verified customer' : 'Customer'}</span>
                           {review.order_item_id && (
                             <span className="inline-flex items-center gap-1 text-xs text-tw-green font-medium">
                               <CheckCircle size={12} /> Verified
