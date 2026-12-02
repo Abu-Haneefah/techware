@@ -14,6 +14,7 @@ export type ProductRow = {
   status: string
   created_at: string
   categories: { name: string } | { name: string }[] | null
+  vendors: { store_name: string } | { store_name: string }[] | null
   product_images: { url: string; is_primary: boolean; display_order: number }[]
 }
 
@@ -56,8 +57,9 @@ export default function ProductTable({ products, categories }: { products: Produ
         <tbody>{visible.map((product) => {
           const categoryName = Array.isArray(product.categories) ? product.categories[0]?.name : product.categories?.name
           const image = [...product.product_images].sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order)[0]?.url
+          const vendor = Array.isArray(product.vendors) ? product.vendors[0]?.store_name : product.vendors?.store_name
           return <tr key={product.id} className="border-t border-slate-50 hover:bg-slate-50/70">
-            <td className="px-5 py-3"><Link href={`/super-admin/products/${product.id}`} className="flex items-center gap-3"><span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-xs text-slate-400">{image ? <img src={image} alt="" className="h-full w-full object-cover" /> : 'No image'}</span><span><b className="block text-[#0b1b3f]">{product.title}</b><small className="text-slate-400">{product.slug}</small></span></Link></td>
+            <td className="px-5 py-3"><Link href={`/super-admin/products/${product.id}`} className="flex items-center gap-3"><span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-xs text-slate-400">{image ? <img src={image} alt="" className="h-full w-full object-cover" /> : 'No image'}</span><span><b className="block text-[#0b1b3f]">{product.title}</b><small className="text-slate-400">{product.slug}</small>{vendor && <small className="mt-1 inline-flex rounded-full bg-gradient-to-r from-amber-50 via-yellow-100 to-amber-50 px-2 py-0.5 text-[9px] font-extrabold tracking-wide text-amber-800 ring-1 ring-amber-200">{vendor}</small>}</span></Link></td>
             <td className="px-4 py-3 text-slate-600">{categoryName || '—'}</td><td className="px-4 py-3 font-semibold">{naira(product.price)}</td><td className="px-4 py-3">{product.stock_quantity}</td><td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${product.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : product.status === 'pending' ? 'bg-amber-50 text-amber-700' : product.status === 'rejected' || product.status === 'suspended' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{product.status === 'approved' ? 'Approved' : product.status}</span></td><td className="px-5 py-3 text-slate-500">{new Date(product.created_at).toLocaleDateString('en-NG')}</td>
             <td className="px-5 py-3 text-right"><Link href={`/super-admin/products/${product.id}`} aria-label={`View ${product.title}`} title="View product details" className="inline-grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"><Eye size={16} /></Link></td>
           </tr>

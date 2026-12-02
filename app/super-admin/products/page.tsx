@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 export default async function ProductsPage() {
   const { supabase } = await requireSuperAdmin()
   const [{ data: products, error }, { data: categories }] = await Promise.all([
-    supabase.from('products').select('id,title,slug,price,stock_quantity,status,created_at,categories(name),product_images(url,is_primary,display_order)').order('created_at', { ascending: false }),
+    supabase.from('products').select('id,title,slug,price,stock_quantity,status,created_at,categories(name),vendors(store_name),product_images(url,is_primary,display_order)').order('created_at', { ascending: false }),
     supabase.from('categories').select('id,name').order('name'),
   ])
   return <>

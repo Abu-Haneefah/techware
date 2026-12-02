@@ -14,7 +14,7 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
   ])
   if (!product && !error) notFound()
   const { data: vendor } = product?.vendor_id
-    ? await supabase.from('vendors').select('status').eq('id', product.vendor_id).maybeSingle()
+    ? await supabase.from('vendors').select('status, store_name').eq('id', product.vendor_id).maybeSingle()
     : { data: null }
-  return <ProductEditor initial={product as ProductRecord | null} images={images || []} categories={categories || []} brands={brands || []} vendorStatus={vendor?.status || null} loadError={error?.message || ''} />
+  return <ProductEditor initial={product as ProductRecord | null} images={images || []} categories={categories || []} brands={brands || []} vendorStatus={vendor?.status || null} vendorName={vendor?.store_name || null} loadError={error?.message || ''} />
 }

@@ -31,6 +31,7 @@ import type { LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import TechwareLoader from "@/components/admin/TechwareLoader";
+import NotificationBell from "@/components/notifications/NotificationBell";
 import AdminToast from "@/components/admin/AdminToast";
 import { useAdminToast } from "@/components/admin/useAdminToast";
 import CustomSelect from "@/components/ui/CustomSelect";
@@ -772,12 +773,7 @@ export default function SuperAdminDashboard() {
             >
               <RefreshCw size={16} />
             </button>
-            <button className="relative grid h-9 w-9 place-items-center rounded-xl border border-slate-100 text-slate-500">
-              <Bell size={16} />
-              {metrics.pendingProducts + metrics.pendingVendors > 0 && (
-                <i className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-rose-500" />
-              )}
-            </button>
+            <NotificationBell />
             <span className="hidden h-8 w-px bg-slate-100 sm:block" />
             <div className="relative">
               <button

@@ -141,14 +141,7 @@ export default function AccountPage() {
   }
 
   if (checkingAuth) {
-    return (
-      <div className="min-h-screen bg-tw-grey flex items-center justify-center">
-        <div className="text-center space-y-3">
-          <div className="w-10 h-10 border-3 border-tw-blue border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-gray-400 font-medium">Checking authentication...</p>
-        </div>
-      </div>
-    )
+    return <TechwareLoader title="Checking your account" message="Preparing your Techware profile…" />
   }
 
   if (loading) {

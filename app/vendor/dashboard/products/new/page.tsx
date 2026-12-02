@@ -12,5 +12,5 @@ export default async function VendorNewProductPage() {
     supabase.from('brands').select('id, name').order('name'),
   ])
 
-  return <ProductCreateForm categories={categories || []} brands={brands || []} mode="vendor" vendorId={vendor.id}/>
+  return <ProductCreateForm categories={categories || []} brands={brands || []} mode="vendor" vendorId={vendor.id} vendorColor={vendor.brand_color || '#1d4ed8'}/>
 }
