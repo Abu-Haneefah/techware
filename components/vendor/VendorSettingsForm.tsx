@@ -11,7 +11,7 @@ import { useAdminToast } from '@/components/admin/useAdminToast'
 
 const settingsSchema = z.object({
   store_name: z.string().trim().min(2, 'Store name is required.').max(100),
-  tagline: z.string().trim().max(100, 'Keep the tagline under 100 characters.'),
+  tagline: z.string().trim(),
   whatsapp_phone: z.string().trim().min(7, 'Enter a valid business phone number.').max(24),
   logo_url: z.union([z.literal(''), z.string().url('Enter a valid image URL.')]),
   brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Choose a valid brand color.'),

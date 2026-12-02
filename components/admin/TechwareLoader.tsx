@@ -1,3 +1,5 @@
+'use client'
+
 import { ShieldCheck } from 'lucide-react'
 
 export default function TechwareLoader({ title = 'Verifying secure access', message = 'Preparing your Techware workspace…' }: { title?: string; message?: string }) {

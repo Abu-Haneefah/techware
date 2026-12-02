@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import AdminToast from "@/components/admin/AdminToast";
 import { useAdminToast } from "@/components/admin/useAdminToast";
+import NotificationBell from "@/components/notifications/NotificationBell";
 import {
   Search,
   ShoppingBag,
@@ -108,23 +109,37 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    if (currentUrl.searchParams.get("signed_out") !== "1") return;
+    showToast("success", "You have successfully signed out");
+    currentUrl.searchParams.delete("signed_out");
+    window.history.replaceState({}, "", `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`);
+  }, [showToast]);
+
+  useEffect(() => {
     let active = true;
     let currentAuthUserId: string | null = null;
     let hasAuthSnapshot = false;
     const applyUser = (user: AuthUser | null) => {
       if (!active) return;
-      setMarketplaceUser(user ? mapMarketplaceUser(user) : null);
-      setAuthReady(true);
-      if (!user) setProfileOpen(false);
-      if (user) {
-        window.setTimeout(() => {
-          void supabase
-            .from("profiles")
-            .select("full_name, avatar_url, role")
-            .eq("id", user.id)
-            .maybeSingle()
-            .then(({ data }) => {
-              if (!active || !data) return;
+      if (!user) {
+        setMarketplaceUser(null);
+        setProfileOpen(false);
+        setAuthReady(true);
+        return;
+      }
+
+      setAuthReady(false);
+      setMarketplaceUser(mapMarketplaceUser(user));
+      window.setTimeout(() => {
+        void supabase
+          .from("profiles")
+          .select("full_name, avatar_url, role")
+          .eq("id", user.id)
+          .maybeSingle()
+          .then(({ data }) => {
+            if (!active) return;
+            if (data) {
               setMarketplaceUser((current) =>
                 current?.id === user.id
                   ? {
@@ -141,14 +156,17 @@ export default function Navbar() {
                         data.role === "super_admin"
                           ? "Admin dashboard"
                           : data.role === "vendor"
-                            ? "Vendor dashboard"
+                            ? "Dashboard"
                             : "My dashboard",
                     }
                   : current,
               );
-            });
-        }, 0);
-      }
+            }
+            setAuthReady(true);
+          }, () => {
+            if (active) setAuthReady(true);
+          });
+      }, 0);
     };
 
     void supabase.auth.getSession().then(({ data }) => {
@@ -384,6 +402,8 @@ export default function Navbar() {
                 )}
               </Link>
 
+              {authReady && marketplaceUser && <NotificationBell className="border-transparent text-gray-600 hover:bg-blue-50 hover:text-tw-blue" />}
+
               {/* Account */}
               {!authReady ? (
                 <span
@@ -470,6 +490,7 @@ export default function Navbar() {
                   </span>
                 )}
               </Link>
+              {authReady && marketplaceUser && <NotificationBell className="border-transparent text-gray-600" />}
               {authReady && marketplaceUser && (
                 <Link
                   href={marketplaceUser.dashboardHref}

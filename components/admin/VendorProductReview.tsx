@@ -41,7 +41,23 @@ export default function VendorProductReview({ vendorId, productId, productName, 
     })
     setSaving(false)
     if (error) { showToast('error', error.message || 'Could not update product review status.'); setConfirmStatus(null); return }
-    showToast('success', confirmStatus === 'approved' ? 'Product approved.' : `Product ${confirmStatus}.`)
+    let emailProblem = ''
+    try {
+      const emailResponse = await fetch(`/api/super-admin/products/${productId}/status-email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status: confirmStatus, reason: confirmStatus === 'approved' ? '' : reason.trim() }),
+      })
+      if (!emailResponse.ok) {
+        const payload = await emailResponse.json().catch(() => null) as { error?: string } | null
+        emailProblem = payload?.error || 'Vendor email could not be sent.'
+      }
+    } catch {
+      emailProblem = 'Vendor email could not be sent.'
+    }
+    showToast(emailProblem ? 'error' : 'success', emailProblem
+      ? `Product ${confirmStatus}, but the email was not sent: ${emailProblem}`
+      : confirmStatus === 'approved' ? 'Product approved.' : `Product ${confirmStatus}.`)
     setConfirmStatus(null)
     router.refresh()
   }
@@ -52,7 +68,7 @@ export default function VendorProductReview({ vendorId, productId, productName, 
       {vendorStatus === 'suspended' && <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">This vendor is suspended. Products remain hidden until the vendor is reactivated.</p>}
       {(status === 'rejected' || status === 'suspended') && rejectionReason && <p className="rounded-lg bg-rose-50 p-3 text-xs leading-5 text-rose-800">Current review note: {rejectionReason}</p>}
       <div><label htmlFor="product-review-reason" className="text-xs font-bold text-slate-700">Review note <span className="font-normal text-slate-400">(required for reject or suspend)</span></label><textarea id="product-review-reason" rows={3} maxLength={1000} {...register('reason')} placeholder="Tell the vendor what needs attention." className="mt-1.5 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-50"/>{errors.reason && <p className="mt-1 text-[11px] text-rose-600">{errors.reason.message}</p>}</div>
-      <div className="flex flex-wrap gap-2">{status !== 'approved' && <button type="button" disabled={vendorStatus === 'suspended'} onClick={() => requestReview('approved')} className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-50">{status === 'suspended' ? 'Unsuspend product' : 'Approve product'}</button>}{status === 'pending' && <button type="button" onClick={() => requestReview('rejected')} className="h-9 rounded-lg border border-rose-200 px-3 text-xs font-bold text-rose-700">Reject</button>}{status === 'approved' && <button type="button" onClick={() => requestReview('suspended')} className="h-9 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white">Suspend product</button>}</div>
+      <div className="flex flex-wrap gap-2">{status !== 'approved' && <button type="button" disabled={vendorStatus === 'suspended' || status === 'rejected'} onClick={() => requestReview('approved')} className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500">Approve</button>}{status === 'rejected' && <p className="basis-full text-[11px] text-slate-500">The vendor must resubmit this product before it can be approved.</p>}{status === 'pending' && <button type="button" onClick={() => requestReview('rejected')} className="h-9 rounded-lg border border-rose-200 px-3 text-xs font-bold text-rose-700">Reject</button>}{status === 'approved' && <button type="button" onClick={() => requestReview('suspended')} className="h-9 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white">Suspend product</button>}</div>
       <VendorReviewConversation vendorId={vendorId} productId={productId} role="super_admin"/>
     </section>
     <ConfirmDialog

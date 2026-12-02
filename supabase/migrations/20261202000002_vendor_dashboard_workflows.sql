@@ -75,6 +75,15 @@ CREATE POLICY "Vendors delete own unapproved products"
     AND EXISTS (SELECT 1 FROM public.vendors vendor WHERE vendor.id = vendor_id AND vendor.profile_id = auth.uid() AND vendor.status = 'approved')
   );
 
+DROP POLICY IF EXISTS "Vendors read own product images" ON public.product_images;
+CREATE POLICY "Vendors read own product images"
+  ON public.product_images FOR SELECT TO authenticated
+  USING (EXISTS (
+    SELECT 1 FROM public.products product
+    JOIN public.vendors vendor ON vendor.id = product.vendor_id
+    WHERE product.id = product_id AND vendor.profile_id = auth.uid()
+  ));
+
 DROP POLICY IF EXISTS "Vendors add own product images" ON public.product_images;
 CREATE POLICY "Vendors add own product images"
   ON public.product_images FOR INSERT TO authenticated
