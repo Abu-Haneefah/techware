@@ -242,15 +242,18 @@ export async function submitVendorApplication(formData: {
   tagline: string
 }) {
   const supabase = createClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) throw new Error('Sign in to your Techware account before applying as a vendor.')
+  const { data: existingVendor, error: existingVendorError } = await supabase.from('vendors').select('id, status, slug').eq('profile_id', user.id).maybeSingle()
+  if (existingVendorError) throw new Error(`Could not check your existing application: ${existingVendorError.message}`)
+  if (existingVendor && !['pending', 'rejected', 'draft'].includes(existingVendor.status)) {
+    throw new Error(`Your vendor application cannot be edited while its status is ${existingVendor.status}.`)
+  }
+
   const slug = formData.companyName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '') || `vendor-${Date.now()}`
-
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) throw new Error('Sign in to your Techware account before applying as a vendor.')
-  const { data: existingVendor } = await supabase.from('vendors').select('id, status').eq('profile_id', user.id).maybeSingle()
-  if (existingVendor) throw new Error(`A vendor application already exists with status: ${existingVendor.status}.`)
 
   const fullName = `${formData.firstName.trim()} ${formData.lastName.trim()}`
   const { error: profileError } = await supabase.from('profiles').update({
@@ -260,31 +263,42 @@ export async function submitVendorApplication(formData: {
   }).eq('id', user.id)
   if (profileError) throw new Error(`Could not update your account profile: ${profileError.message}`)
 
-  const { data: vendor, error: vendorError } = await supabase.from('vendors').insert({
-    profile_id: user.id,
+  const vendorPayload = {
     store_name: formData.companyName.trim(),
-    slug: `${slug}-${Math.floor(1000 + Math.random() * 9000)}`,
+    slug: existingVendor?.slug || `${slug}-${Math.floor(1000 + Math.random() * 9000)}`,
     status: 'pending',
     step_progress: 3,
     tagline: formData.tagline.trim() || formData.categories.join(' · '),
     whatsapp_phone: formData.businessPhone.trim(),
     logo_url: formData.logoUrl || null,
     brand_color: formData.brandColor,
-  }).select('id').single()
+  }
+  const { data: vendor, error: vendorError } = existingVendor
+    ? await supabase.from('vendors').update({
+      ...vendorPayload,
+      rejection_reason: null,
+      reviewed_at: null,
+      reviewed_by: null,
+    }).eq('id', existingVendor.id).select('id').single()
+    : await supabase.from('vendors').insert({
+      ...vendorPayload,
+      profile_id: user.id,
+    }).select('id').single()
   if (vendorError || !vendor) throw new Error(vendorError?.message || 'Could not create your vendor application.')
 
   const vendorId = vendor.id
   const [personalResult, businessResult] = await Promise.all([
-    supabase.from('vendor_personal_details').insert({
+    supabase.from('vendor_personal_details').upsert({
       vendor_id: vendorId,
       full_name: fullName,
       phone: formData.phone.trim(),
       email: formData.email,
+      address: formData.businessAddress?.trim() || `${formData.city}, ${formData.state}`.trim(),
       gender: formData.gender,
       id_type: null,
       id_number: null,
-    }),
-    supabase.from('vendor_companies').insert({
+    }, { onConflict: 'vendor_id' }),
+    supabase.from('vendor_companies').upsert({
       vendor_id: vendorId,
       company_name: formData.companyName.trim(),
       cac_number: formData.cacNumber.trim(),
@@ -295,10 +309,10 @@ export async function submitVendorApplication(formData: {
       email: formData.businessEmail.trim(),
       phone: formData.businessPhone.trim(),
       categories: formData.categories,
-    }),
+    }, { onConflict: 'vendor_id' }),
   ])
   if (personalResult.error || businessResult.error) {
-    await supabase.from('vendors').delete().eq('id', vendorId)
+    if (!existingVendor) await supabase.from('vendors').delete().eq('id', vendorId)
     throw new Error(personalResult.error?.message || businessResult.error?.message || 'Could not save vendor business details.')
   }
 

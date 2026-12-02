@@ -88,6 +88,7 @@ function mapMarketplaceUser(user: AuthUser): MarketplaceUser {
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileDropdown, setMobileDropdown] = useState<string | null>(null);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -108,6 +109,8 @@ export default function Navbar() {
 
   useEffect(() => {
     let active = true;
+    let currentAuthUserId: string | null = null;
+    let hasAuthSnapshot = false;
     const applyUser = (user: AuthUser | null) => {
       if (!active) return;
       setMarketplaceUser(user ? mapMarketplaceUser(user) : null);
@@ -131,11 +134,15 @@ export default function Navbar() {
                       dashboardHref:
                         data.role === "super_admin"
                           ? "/super-admin"
-                          : "/account",
+                          : data.role === "vendor"
+                            ? "/vendor/dashboard"
+                            : "/account",
                       dashboardLabel:
                         data.role === "super_admin"
                           ? "Admin dashboard"
-                          : "My dashboard",
+                          : data.role === "vendor"
+                            ? "Vendor dashboard"
+                            : "My dashboard",
                     }
                   : current,
               );
@@ -144,19 +151,24 @@ export default function Navbar() {
       }
     };
 
-    void supabase.auth
-      .getSession()
-      .then(({ data }) => applyUser(data.session?.user ?? null));
+    void supabase.auth.getSession().then(({ data }) => {
+      currentAuthUserId = data.session?.user.id ?? null;
+      hasAuthSnapshot = true;
+      applyUser(data.session?.user ?? null);
+    });
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      applyUser(session?.user ?? null);
-      if (event === "SIGNED_IN") {
+      const nextUserId = session?.user.id ?? null;
+      if (event === "SIGNED_IN" && hasAuthSnapshot && !currentAuthUserId && nextUserId) {
         showToast("success", "You have successfully signed in");
       }
-      if (event === "SIGNED_OUT") {
+      if (event === "SIGNED_OUT" && hasAuthSnapshot && currentAuthUserId) {
         showToast("success", "You have successfully signed out");
       }
+      currentAuthUserId = nextUserId;
+      hasAuthSnapshot = true;
+      applyUser(session?.user ?? null);
     });
     const handleProfileUpdated = (event: Event) => {
       const updated = (
@@ -476,7 +488,10 @@ export default function Navbar() {
                 </Link>
               )}
               <button
-                onClick={() => setMobileOpen(!mobileOpen)}
+                onClick={() => {
+                  setMobileOpen(!mobileOpen);
+                  setMobileDropdown(null);
+                }}
                 className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-600 hover:bg-gray-100 transition-colors duration-150"
                 aria-label="Toggle menu"
               >
@@ -509,19 +524,42 @@ export default function Navbar() {
 
             {NAV_LINKS.map((link) => (
               <div key={link.label}>
-                <Link
-                  href={link.href}
-                  className="flex items-center px-3 py-2.5 text-sm font-semibold text-gray-800 hover:text-tw-blue hover:bg-blue-50 rounded-xl transition-colors duration-150"
-                >
-                  {link.label}
-                </Link>
-                {link.submenu && (
-                  <div className="pl-4 space-y-0.5">
+                {link.submenu ? (
+                  <div className="flex items-center rounded-xl hover:bg-blue-50">
+                    <Link
+                      href={link.href}
+                      onClick={() => setMobileOpen(false)}
+                      className="flex min-h-11 flex-1 items-center px-3 py-2.5 text-sm font-semibold text-gray-800 hover:text-tw-blue"
+                    >
+                      {link.label}
+                    </Link>
+                    <button
+                      type="button"
+                      aria-label={`${mobileDropdown === link.label ? "Collapse" : "Expand"} ${link.label}`}
+                      aria-expanded={mobileDropdown === link.label}
+                      onClick={() => setMobileDropdown(mobileDropdown === link.label ? null : link.label)}
+                      className="grid h-10 w-10 place-items-center rounded-lg text-gray-500"
+                    >
+                      <ChevronDown size={16} className={`transition-transform ${mobileDropdown === link.label ? "rotate-180" : ""}`} />
+                    </button>
+                  </div>
+                ) : (
+                  <Link
+                    href={link.href}
+                    onClick={() => setMobileOpen(false)}
+                    className="flex min-h-11 items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-800 hover:text-tw-blue hover:bg-blue-50"
+                  >
+                    {link.label}
+                  </Link>
+                )}
+                {link.submenu && mobileDropdown === link.label && (
+                  <div className="space-y-0.5 pl-4">
                     {link.submenu.map((sub) => (
                       <Link
                         key={sub.label}
                         href={sub.href}
-                        className="flex items-center px-3 py-2 text-sm text-gray-600 hover:text-tw-blue hover:bg-blue-50 rounded-xl transition-colors duration-150"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex items-center rounded-xl px-3 py-2 text-sm text-gray-600 hover:bg-blue-50 hover:text-tw-blue"
                       >
                         {sub.label}
                       </Link>
