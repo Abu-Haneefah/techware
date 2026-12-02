@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import {
   Activity,
   ArrowUpRight,
@@ -262,7 +263,7 @@ function StatusPill({ value }: { value: string }) {
   const tone =
     value === "approved" || value === "delivered" || value === "paid"
       ? "bg-emerald-50 text-emerald-700 ring-emerald-100"
-      : value === "rejected" || value === "cancelled" || value === "failed"
+      : value === "rejected" || value === "suspended" || value === "cancelled" || value === "failed"
         ? "bg-rose-50 text-rose-700 ring-rose-100"
         : value === "processing" || value === "shipped" || value === "confirmed"
           ? "bg-blue-50 text-blue-700 ring-blue-100"
@@ -473,16 +474,33 @@ export default function SuperAdminDashboard() {
       },
       `Product ${status}.`,
     );
-  const updateVendor = (vendor: Vendor, status: "approved" | "rejected" | "suspended", rejectionReason = "") =>
-    runAdminAction(
+  const updateVendor = async (vendor: Vendor, status: "approved" | "rejected" | "suspended", rejectionReason = "") => {
+    const updated = await runAdminAction(
       vendor.id,
       () => supabase.rpc("review_vendor_application", {
         p_vendor_id: vendor.id,
         p_status: status,
         p_rejection_reason: status === "rejected" ? rejectionReason : null,
+        p_review_reason: status === "suspended" ? rejectionReason : null,
       }),
       `Vendor ${status === "approved" ? "approved" : status === "rejected" ? "rejected" : "suspended"}.`,
     );
+    if (!updated) return false;
+    try {
+      const response = await fetch(`/api/super-admin/vendors/${vendor.id}/status-email`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status, reason: rejectionReason }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: string } | null;
+        showToast("error", `Vendor status updated, but the email was not sent${payload?.error ? `: ${payload.error}` : "."}`);
+      }
+    } catch {
+      showToast("error", "Vendor status updated, but the email could not be sent.");
+    }
+    return true;
+  };
   const updateOrderStatus = (orderId: string, status: string) =>
     runAdminAction(
       orderId,
@@ -1367,6 +1385,7 @@ export default function SuperAdminDashboard() {
                             </td>
                             <td className="px-5 py-3.5">
                               <div className="flex justify-end gap-2">
+                                {product.vendor_id ? <Link href={`/super-admin/products/${product.id}`} className="rounded-lg bg-blue-50 px-2.5 py-2 font-bold text-blue-700">Review</Link> : <>
                                 <button
                                   disabled={busyId === product.id}
                                   onClick={() =>
@@ -1385,6 +1404,7 @@ export default function SuperAdminDashboard() {
                                 >
                                   Reject
                                 </button>
+                                </>}
                               </div>
                             </td>
                           </tr>
@@ -1581,6 +1601,7 @@ export default function SuperAdminDashboard() {
                             </td>
                             <td className="px-5 py-3.5">
                               <div className="flex justify-end gap-1.5">
+                                {product.vendor_id ? <Link href={`/super-admin/products/${product.id}`} className="rounded-lg bg-blue-50 px-2.5 py-2 font-bold text-blue-700">Review</Link> : <>
                                 {product.status !== "approved" && (
                                   <button
                                     disabled={busyId === product.id}
@@ -1603,6 +1624,7 @@ export default function SuperAdminDashboard() {
                                     <X size={14} />
                                   </button>
                                 )}
+                                </>}
                               </div>
                             </td>
                           </tr>
@@ -1715,17 +1737,6 @@ export default function SuperAdminDashboard() {
                                   >
                                     <Eye size={15} />
                                   </button>
-                                  {row.status !== "approved" && (
-                                    <button
-                                      disabled={busyId === row.id}
-                                      onClick={() =>
-                                        void updateVendor(row, "approved")
-                                      }
-                                      className="rounded-lg bg-emerald-50 px-2.5 py-2 font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
-                                    >
-                                      Approve
-                                    </button>
-                                  )}
                                 </div>
                               </td>
                             </tr>

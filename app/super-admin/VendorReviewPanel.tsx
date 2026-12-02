@@ -2,6 +2,9 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Building2,
   ExternalLink,
@@ -16,6 +19,10 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import AdminToast from "@/components/admin/AdminToast";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import { useAdminToast } from "@/components/admin/useAdminToast";
+import VendorReviewConversation from "@/components/vendor/VendorReviewConversation";
 
 type VendorSummary = {
   id: string;
@@ -42,6 +49,11 @@ type VendorDocument = {
   uploaded_at: string;
 };
 
+const vendorReviewSchema = z.object({
+  reason: z.string().trim().min(1, "A review reason is required.").max(1000, "Keep the review note under 1,000 characters."),
+});
+type VendorReviewValues = z.infer<typeof vendorReviewSchema>;
+
 export default function VendorReviewPanel({
   vendor,
   onClose,
@@ -62,9 +74,19 @@ export default function VendorReviewPanel({
   });
   const [documents, setDocuments] = useState<VendorDocument[]>([]);
   const [loading, setLoading] = useState(true);
-  const [reason, setReason] = useState(vendor.rejection_reason || "");
-  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmStatus, setConfirmStatus] = useState<"approved" | "rejected" | "suspended" | null>(null);
+  const { toast, showToast, dismissToast } = useAdminToast();
+  const {
+    register,
+    handleSubmit,
+    watch,
+    formState: { errors },
+  } = useForm<VendorReviewValues>({
+    resolver: zodResolver(vendorReviewSchema),
+    defaultValues: { reason: vendor.rejection_reason || "" },
+  });
+  const reason = watch("reason");
 
   useEffect(() => {
     let active = true;
@@ -96,7 +118,7 @@ export default function VendorReviewPanel({
       const failed = [personal, company, profile, docs].find(
         (result) => result.error,
       );
-      if (failed?.error) setError(failed.error.message);
+      if (failed?.error) showToast("error", failed.error.message);
       setDetail({
         personal: personal.data,
         company: company.data,
@@ -108,19 +130,21 @@ export default function VendorReviewPanel({
     return () => {
       active = false;
     };
-  }, [supabase, vendor.id, vendor.profile_id]);
+  }, [showToast, supabase, vendor.id, vendor.profile_id]);
 
   const action = async (status: "approved" | "rejected" | "suspended") => {
-    if (status === "rejected" && !reason.trim()) {
-      setError("Enter a reason before rejecting this application.");
+    if ((status === "rejected" || status === "suspended") && !reason.trim()) {
+      showToast("error", `Enter a reason before ${status === "rejected" ? "rejecting" : "suspending"} this vendor.`);
       return;
     }
     setSaving(true);
-    setError("");
     try {
       if (await onStatusUpdate(status, reason.trim())) onClose();
+      else setConfirmStatus(null);
     } catch (actionError) {
-      setError(
+      setConfirmStatus(null);
+      showToast(
+        "error",
         actionError instanceof Error
           ? actionError.message
           : "Could not update vendor status.",
@@ -358,32 +382,26 @@ export default function VendorReviewPanel({
               </section>
             </>
           )}
-          {vendor.status === "rejected" && vendor.rejection_reason && (
+          <VendorReviewConversation vendorId={vendor.id} role="super_admin"/>
+          {(vendor.status === "rejected" || vendor.status === "suspended") && vendor.rejection_reason && (
             <p className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">
-              Previous rejection: {vendor.rejection_reason}
+              Techware’s note: {vendor.rejection_reason}
             </p>
           )}
-          {error && (
-            <p
-              role="alert"
-              className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700"
-            >
-              {error}
-            </p>
-          )}
-          {vendor.status === "pending" && (
+          {(vendor.status === "pending" || vendor.status === "approved") && (
             <label className="block text-xs font-bold text-slate-700">
-              Rejection reason{" "}
+              {vendor.status === "pending" ? "Review note" : "Suspension reason"}{" "}
               <span className="font-normal text-slate-400">
-                (required when rejecting)
+                (required when rejecting or suspending)
               </span>
               <textarea
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                {...register("reason")}
                 rows={2}
+                maxLength={1000}
                 className="mt-1.5 w-full rounded-lg border border-slate-200 p-3 text-sm outline-none focus:border-blue-500"
-                placeholder="Explain what the vendor needs to correct."
+                placeholder={vendor.status === "pending" ? "Explain what the vendor needs to correct." : "Explain why this vendor account is being suspended."}
               />
+              {errors.reason && <span className="mt-1 block font-normal text-rose-600">{errors.reason.message}</span>}
             </label>
           )}
         </div>
@@ -392,14 +410,14 @@ export default function VendorReviewPanel({
             <>
               <button
                 disabled={saving || loading}
-                onClick={() => void action("rejected")}
+                onClick={() => void handleSubmit(() => setConfirmStatus("rejected"), () => showToast("error", "Enter a reason before rejecting this application."))()}
                 className="h-9 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 disabled:opacity-50"
               >
                 Reject
               </button>
               <button
                 disabled={saving || loading}
-                onClick={() => void action("approved")}
+                onClick={() => setConfirmStatus("approved")}
                 className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-50"
               >
                 Approve vendor
@@ -409,7 +427,7 @@ export default function VendorReviewPanel({
           {vendor.status === "approved" && (
             <button
               disabled={saving || loading}
-              onClick={() => void action("suspended")}
+              onClick={() => void handleSubmit(() => setConfirmStatus("suspended"), () => showToast("error", "Enter a reason before suspending this vendor."))()}
               className="h-9 rounded-lg bg-amber-600 px-3 text-xs font-bold text-white disabled:opacity-50"
             >
               Suspend vendor
@@ -418,7 +436,7 @@ export default function VendorReviewPanel({
           {(vendor.status === "suspended" || vendor.status === "rejected") && (
             <button
               disabled={saving || loading}
-              onClick={() => void action("approved")}
+              onClick={() => setConfirmStatus("approved")}
               className="h-9 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white disabled:opacity-50"
             >
               Reactivate vendor
@@ -438,6 +456,18 @@ export default function VendorReviewPanel({
           </div>
         )}
       </section>
+      <AdminToast toast={toast} onDismiss={dismissToast}/>
+      <ConfirmDialog
+        open={Boolean(confirmStatus)}
+        title={confirmStatus === "approved" ? `Approve ${vendor.store_name}?` : confirmStatus === "rejected" ? `Reject ${vendor.store_name}?` : `Suspend ${vendor.store_name}?`}
+        message={confirmStatus === "approved" ? "This vendor will be able to access their dashboard and publish products." : confirmStatus === "rejected" ? `This application will be marked as rejected. Reason: ${reason.trim()}` : "This vendor will lose access to selling until you reactivate the account."}
+        confirmLabel={confirmStatus === "approved" ? "Approve vendor" : confirmStatus === "rejected" ? "Reject application" : "Suspend vendor"}
+        loadingLabel="Updating…"
+        confirmClassName={confirmStatus === "approved" ? "bg-emerald-600 hover:bg-emerald-700" : confirmStatus === "suspended" ? "bg-amber-600 hover:bg-amber-700" : "bg-rose-600 hover:bg-rose-700"}
+        loading={saving}
+        onCancel={() => setConfirmStatus(null)}
+        onConfirm={() => { if (confirmStatus) void action(confirmStatus); }}
+      />
     </div>
   );
 }

@@ -108,6 +108,8 @@ export default function Navbar() {
 
   useEffect(() => {
     let active = true;
+    let currentAuthUserId: string | null = null;
+    let hasAuthSnapshot = false;
     const applyUser = (user: AuthUser | null) => {
       if (!active) return;
       setMarketplaceUser(user ? mapMarketplaceUser(user) : null);
@@ -131,11 +133,15 @@ export default function Navbar() {
                       dashboardHref:
                         data.role === "super_admin"
                           ? "/super-admin"
-                          : "/account",
+                          : data.role === "vendor"
+                            ? "/vendor/dashboard"
+                            : "/account",
                       dashboardLabel:
                         data.role === "super_admin"
                           ? "Admin dashboard"
-                          : "My dashboard",
+                          : data.role === "vendor"
+                            ? "Vendor dashboard"
+                            : "My dashboard",
                     }
                   : current,
               );
@@ -144,19 +150,24 @@ export default function Navbar() {
       }
     };
 
-    void supabase.auth
-      .getSession()
-      .then(({ data }) => applyUser(data.session?.user ?? null));
+    void supabase.auth.getSession().then(({ data }) => {
+      currentAuthUserId = data.session?.user.id ?? null;
+      hasAuthSnapshot = true;
+      applyUser(data.session?.user ?? null);
+    });
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      applyUser(session?.user ?? null);
-      if (event === "SIGNED_IN") {
+      const nextUserId = session?.user.id ?? null;
+      if (event === "SIGNED_IN" && hasAuthSnapshot && !currentAuthUserId && nextUserId) {
         showToast("success", "You have successfully signed in");
       }
-      if (event === "SIGNED_OUT") {
+      if (event === "SIGNED_OUT" && hasAuthSnapshot && currentAuthUserId) {
         showToast("success", "You have successfully signed out");
       }
+      currentAuthUserId = nextUserId;
+      hasAuthSnapshot = true;
+      applyUser(session?.user ?? null);
     });
     const handleProfileUpdated = (event: Event) => {
       const updated = (

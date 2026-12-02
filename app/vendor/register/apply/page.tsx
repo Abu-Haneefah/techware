@@ -1,7 +1,7 @@
 'use client'
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Controller, useForm } from 'react-hook-form'
@@ -9,6 +9,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { ArrowLeft, ArrowRight, Building2, CheckCircle2, ImagePlus, LoaderCircle, Palette, ShieldCheck, Store, UserRound, X } from 'lucide-react'
 import CustomSelect from '@/components/ui/CustomSelect'
+import AdminToast from '@/components/admin/AdminToast'
+import { useAdminToast } from '@/components/admin/useAdminToast'
 import { getLiveCategories, submitVendorApplication } from '@/lib/supabase-service'
 import { createClient } from '@/lib/supabase/client'
 
@@ -70,8 +72,12 @@ export default function VendorApplyPage() {
   const [email, setEmail] = useState('')
   const [profileLoading, setProfileLoading] = useState(true)
   const [startingOAuth, setStartingOAuth] = useState(false)
-  const [authError, setAuthError] = useState('')
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
+  const [lgaRecords, setLgaRecords] = useState<Array<{ name: string; state: string }>>([])
+  const [lgaLoading, setLgaLoading] = useState(false)
+  const [lgaError, setLgaError] = useState(false)
+  const categoriesRef = useRef<Array<{ id: string; name: string }>>([])
+  const savedBusinessCategories = useRef<string[]>([])
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoPreview, setLogoPreview] = useState('')
   const [logoUrl, setLogoUrl] = useState('')
@@ -79,46 +85,122 @@ export default function VendorApplyPage() {
   const [cacUploaded, setCacUploaded] = useState(false)
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState('')
   const [submittedVendorId, setSubmittedVendorId] = useState('')
+  const { toast, showToast, dismissToast } = useAdminToast()
   const { register, control, watch, setValue, trigger, handleSubmit, formState: { errors } } = useForm<FormValues>({ resolver: zodResolver(profileSchema), defaultValues: initialValues, mode: 'onTouched' })
   const brandColor = watch('brandColor')
   const selectedCategories = watch('categories')
+  const selectedState = watch('state')
+
+  const lgaOptions = useMemo(() => {
+    const normalizedState = selectedState === 'FCT - Abuja' ? 'Federal Capital Territory' : selectedState
+    return lgaRecords
+      .filter((record) => record.state.toLowerCase() === normalizedState.toLowerCase())
+      .map((record) => ({ value: record.name, label: record.name }))
+      .sort((left, right) => left.label.localeCompare(right.label))
+  }, [lgaRecords, selectedState])
 
   useEffect(() => {
     let active = true
-    void Promise.all([supabase.auth.getUser(), getLiveCategories()]).then(async ([{ data: { user } }, liveCategories]) => {
-      if (!active) return
-      setCategories(liveCategories.map(({ id, name }) => ({ id, name })))
-      if (!user) {
-        setProfileLoading(false)
-        return
+    void getLiveCategories().then((liveCategories) => {
+      if (active) {
+        const options = liveCategories.map(({ id, name }) => ({ id, name }))
+        categoriesRef.current = options
+        setCategories(options)
+        const matching = savedBusinessCategories.current.map((saved) => options.find((category) => category.name === saved)?.name).filter((name): name is string => Boolean(name))
+        if (matching.length) setValue('categories', matching)
       }
+    })
+    void (async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!active) return
+      if (!user) { setProfileLoading(false); return }
       setEmail(user.email || '')
-      const [{ data: profile }, { data: existingVendor }] = await Promise.all([
-        supabase.from('profiles').select('full_name, phone, gender').eq('id', user.id).maybeSingle(),
-        supabase.from('vendors').select('id, status').eq('profile_id', user.id).maybeSingle(),
+
+      const { data: profile } = await supabase.from('profiles').select('full_name, phone, gender').eq('id', user.id).maybeSingle()
+      if (!active) return
+      const profileName = profile?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || ''
+      const profileNames = profileName.trim().split(/\s+/)
+      setValue('firstName', profileNames.shift() || '')
+      setValue('lastName', profileNames.join(' '))
+      setValue('phone', profile?.phone || '')
+      setValue('gender', profile?.gender || '')
+      setProfileLoading(false)
+
+      const { data: vendor } = await supabase.from('vendors').select('id, status, store_name, tagline, logo_url, brand_color, whatsapp_phone').eq('profile_id', user.id).maybeSingle()
+      if (!active || !vendor) return
+      if (vendor.status === 'approved' || vendor.status === 'suspended') {
+        setSubmittedVendorId(`${vendor.id}|${vendor.status}`)
+      }
+      setValue('companyName', vendor.store_name || '')
+      setValue('tagline', vendor.tagline || '')
+      setValue('brandColor', vendor.brand_color || '#1d4ed8')
+      setLogoUrl(vendor.logo_url || '')
+
+      const [{ data: personal }, { data: company }, { data: cacDocument }] = await Promise.all([
+        supabase.from('vendor_personal_details').select('full_name, phone, email, gender').eq('vendor_id', vendor.id).maybeSingle(),
+        supabase.from('vendor_companies').select('company_name, cac_number, business_type, address, city, state, phone, email, categories').eq('vendor_id', vendor.id).maybeSingle(),
+        supabase.from('vendor_documents').select('id').eq('vendor_id', vendor.id).eq('doc_type', 'cac_certificate').limit(1).maybeSingle(),
       ])
       if (!active) return
-      if (existingVendor) {
-        setSubmittedVendorId(`${existingVendor.id}|${existingVendor.status}`)
-        const { data: cacDocument } = await supabase.from('vendor_documents').select('id').eq('vendor_id', existingVendor.id).eq('doc_type', 'cac_certificate').limit(1).maybeSingle()
-        if (cacDocument) setCacUploaded(true)
-      } else if (profile) {
-        const names = (profile.full_name || user.user_metadata?.full_name || user.user_metadata?.name || '').trim().split(/\s+/)
-        setValue('firstName', names.shift() || '')
-        setValue('lastName', names.join(' '))
-        setValue('phone', profile.phone || '')
-        setValue('gender', profile.gender || '')
-      } else {
-        const names = String(user.user_metadata?.full_name || user.user_metadata?.name || '').trim().split(/\s+/)
+      if (personal?.full_name) {
+        const names = personal.full_name.trim().split(/\s+/)
         setValue('firstName', names.shift() || '')
         setValue('lastName', names.join(' '))
       }
-      setProfileLoading(false)
-    }).catch(() => { if (active) setProfileLoading(false) })
+      if (personal?.phone) setValue('phone', personal.phone)
+      if (personal?.gender) setValue('gender', personal.gender)
+      if (company) {
+        setValue('companyName', company.company_name || vendor.store_name || '')
+        setValue('cacNumber', company.cac_number || '')
+        const oldBusinessTypes: Record<string, FormValues['businessType']> = {
+          sole_proprietorship: 'business_name', limited_liability: 'limited_company',
+          individual: 'business_name', partnership: 'partnership',
+        }
+        setValue('businessType', oldBusinessTypes[company.business_type] || 'business_name')
+        setValue('businessAddress', company.address || '')
+        setValue('city', company.city || '')
+        if (STATES.includes(company.state)) setValue('state', company.state)
+        setValue('businessEmail', company.email || user.email || '')
+        setValue('businessPhone', company.phone || vendor.whatsapp_phone || profile?.phone || '')
+        const savedCategories = Array.isArray(company.categories) ? company.categories : []
+        savedBusinessCategories.current = savedCategories
+        const matchingCategories = savedCategories.map((saved) => categoriesRef.current.find((category) => category.name === saved)?.name).filter((name): name is string => Boolean(name))
+        if (matchingCategories.length) setValue('categories', matchingCategories)
+      } else if (user.email) {
+        setValue('businessEmail', user.email)
+      }
+      if (cacDocument) setCacUploaded(true)
+    })().catch(() => { if (active) setProfileLoading(false) })
     return () => { active = false }
   }, [supabase, setValue])
+
+  useEffect(() => {
+    let active = true
+    setLgaLoading(true)
+    // Nigeria administrative divisions dataset, CC BY 4.0: https://github.com/open-admin-data/nigeria-administrative-divisions
+    void fetch('https://api.openadmindata.org/api/v1/ng/lga.json')
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load local government areas.')
+        return response.json()
+      })
+      .then((payload: { data?: Array<{ name_en?: string; parent_name_en?: string }> }) => {
+        if (!active) return
+        setLgaRecords((payload.data || []).flatMap((record) => record.name_en && record.parent_name_en
+          ? [{ name: record.name_en, state: record.parent_name_en }]
+          : []))
+      })
+      .catch(() => { if (active) { setLgaRecords([]); setLgaError(true) } })
+      .finally(() => { if (active) setLgaLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    const currentCity = watch('city')
+    if (currentCity && lgaOptions.length && !lgaOptions.some((option) => option.value === currentCity)) {
+      setValue('city', '', { shouldValidate: true })
+    }
+  }, [selectedState, lgaOptions, setValue, watch])
 
   useEffect(() => {
     if (!logoFile) { setLogoPreview(''); return }
@@ -134,13 +216,12 @@ export default function VendorApplyPage() {
 
   const signInWithGoogle = async () => {
     setStartingOAuth(true)
-    setAuthError('')
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/vendor/register/apply')}` },
     })
     if (error) {
-      setAuthError(error.message)
+      showToast('error', error.message || 'Could not start Google sign-in.')
       setStartingOAuth(false)
     }
   }
@@ -193,7 +274,6 @@ export default function VendorApplyPage() {
 
   const submit = handleSubmit(async (values) => {
     setSubmitting(true)
-    setSubmitError('')
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Sign in to your Techware account before submitting your vendor application.')
@@ -218,26 +298,27 @@ export default function VendorApplyPage() {
         tagline: values.tagline,
       })
       setSubmittedVendorId(`${result.vendorId}|pending`)
+      showToast('success', 'Vendor application submitted successfully.')
       if (cacFile) {
         try { await uploadCACCertificate(result.vendorId) }
-        catch (uploadError) { setSubmitError(uploadError instanceof Error ? uploadError.message : 'Application submitted, but the CAC certificate could not be uploaded. You can retry below.') }
+        catch (uploadError) { showToast('error', uploadError instanceof Error ? uploadError.message : 'Application submitted, but the CAC certificate could not be uploaded.') }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Could not submit your application. Please try again.')
+      showToast('error', error instanceof Error ? error.message : 'Could not submit your application. Please try again.')
     } finally {
       setSubmitting(false)
     }
-  })
+  }, () => showToast('error', 'Please complete the required fields before submitting.'))
 
   if (profileLoading) return <div className="grid min-h-[60vh] place-items-center bg-tw-grey"><LoaderCircle className="animate-spin text-tw-blue" /></div>
 
   if (submittedVendorId) {
     const [vendorId, status] = submittedVendorId.split('|')
-    return <main className="min-h-screen bg-tw-grey px-4 py-10 sm:py-16"><section className="mx-auto max-w-xl rounded-2xl bg-white p-5 text-center shadow-card sm:rounded-3xl sm:p-10"><CheckCircle2 size={44} className="mx-auto text-tw-green"/><p className="mt-4 text-xs font-bold uppercase tracking-wider text-tw-blue">Vendor application {status === 'pending' ? 'submitted' : 'already exists'}</p><h1 className="mt-2 text-2xl font-black text-tw-navy sm:text-3xl">{status === 'pending' ? 'Thanks for applying.' : 'Your application is already on file.'}</h1><p className="mt-3 text-sm leading-6 text-gray-500">Our team will review your business details and CAC registration number. Your vendor dashboard will be available after approval.</p><p className="mt-4 rounded-xl bg-gray-50 p-3 text-xs text-gray-500">Application reference: <span className="font-mono font-bold text-tw-navy">{vendorId.slice(0, 8).toUpperCase()}</span> · Status: <span className="font-semibold capitalize text-amber-700">{status}</span></p><div className="mt-5 rounded-xl border border-gray-100 p-4 text-left"><h2 className="text-sm font-bold text-tw-navy">CAC certificate <span className="font-normal text-gray-400">(optional)</span></h2><p className="mt-1 text-xs leading-5 text-gray-500">Skip this now and upload it later while signed in. Only you and Techware admins can access it.</p>{cacUploaded ? <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700"><CheckCircle2 size={15}/> Certificate received</p> : <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 px-3 text-center text-xs font-semibold text-blue-700">{cacFile?.name || 'Choose CAC certificate (PDF/JPG/PNG, max 10 MB)'}<input type="file" accept="application/pdf,image/jpeg,image/png" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 10 * 1024 * 1024) { setSubmitError('CAC certificate must be 10 MB or smaller.'); return; } setSubmitError(''); setCacFile(file); }}/></label>}{submitError && <p role="alert" className="mt-2 text-xs text-rose-600">{submitError}</p>}{!cacUploaded && cacFile && <button type="button" onClick={() => void uploadCACCertificate(vendorId).catch((error) => setSubmitError(error instanceof Error ? error.message : 'Could not upload certificate.'))} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-tw-blue px-4 text-xs font-bold text-white">Upload certificate</button>}</div><Link href="/" className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-tw-blue px-5 text-sm font-bold text-white">Return to marketplace</Link></section></main>
+    return <><main className="min-h-screen bg-tw-grey px-4 py-10 sm:py-16"><section className="mx-auto max-w-xl rounded-2xl bg-white p-5 text-center shadow-card sm:rounded-3xl sm:p-10"><CheckCircle2 size={44} className="mx-auto text-tw-green"/><p className="mt-4 text-xs font-bold uppercase tracking-wider text-tw-blue">Vendor application submitted</p><h1 className="mt-2 text-2xl font-black text-tw-navy sm:text-3xl">Thanks for applying.</h1><p className="mt-3 text-sm leading-6 text-gray-500">Our team will review your business details and CAC registration number. Your vendor dashboard will be available after approval.</p><p className="mt-4 rounded-xl bg-gray-50 p-3 text-xs text-gray-500">Application reference: <span className="font-mono font-bold text-tw-navy">{vendorId.slice(0, 8).toUpperCase()}</span> · Status: <span className="font-semibold capitalize text-amber-700">{status}</span></p><div className="mt-5 rounded-xl border border-gray-100 p-4 text-left"><h2 className="text-sm font-bold text-tw-navy">CAC certificate <span className="font-normal text-gray-400">(optional)</span></h2><p className="mt-1 text-xs leading-5 text-gray-500">Skip this now and upload it later while signed in. Only you and Techware admins can access it.</p>{cacUploaded ? <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700"><CheckCircle2 size={15}/> Certificate received</p> : <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 px-3 text-center text-xs font-semibold text-blue-700">{cacFile?.name || 'Choose CAC certificate (PDF/JPG/PNG, max 10 MB)'}<input type="file" accept="application/pdf,image/jpeg,image/png" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 10 * 1024 * 1024) { showToast('error', 'CAC certificate must be 10 MB or smaller.'); return; } setCacFile(file); }}/></label>}{!cacUploaded && cacFile && <button type="button" onClick={() => void uploadCACCertificate(vendorId).catch((error) => showToast('error', error instanceof Error ? error.message : 'Could not upload certificate.'))} className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-tw-blue px-4 text-xs font-bold text-white">Upload certificate</button>}</div><Link href="/" className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-tw-blue px-5 text-sm font-bold text-white">Return to marketplace</Link></section></main><AdminToast toast={toast} onDismiss={dismissToast}/></>
   }
 
-  if (!email) return <main className="grid min-h-[75vh] place-items-center bg-tw-grey px-4 py-10"><section className="w-full max-w-md rounded-2xl bg-white p-5 text-center shadow-card sm:rounded-3xl sm:p-8"><Store className="mx-auto text-tw-blue" size={34}/><h1 className="mt-4 text-xl font-black text-tw-navy sm:text-2xl">Sign in to apply</h1><p className="mt-2 text-sm leading-6 text-gray-500">Continue with your Techware Google account. Your profile details will prefill the application.</p>{authError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-left text-xs text-rose-700">{authError}</p>}<button type="button" onClick={() => void signInWithGoogle()} disabled={startingOAuth} className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-tw-blue px-5 text-sm font-bold text-white disabled:opacity-60">{startingOAuth ? <><LoaderCircle size={16} className="animate-spin"/>Connecting…</> : <><GoogleIcon/> Continue with Google</>}</button><p className="mt-3 text-[10px] leading-4 text-gray-400">We use the Google sign-in already available on Techware.</p></section></main>
+  if (!email) return <main className="grid min-h-[75vh] place-items-center bg-tw-grey px-4 py-10"><section className="w-full max-w-md rounded-2xl bg-white p-5 text-center shadow-card sm:rounded-3xl sm:p-8"><Store className="mx-auto text-tw-blue" size={34}/><h1 className="mt-4 text-xl font-black text-tw-navy sm:text-2xl">Sign in to apply</h1><p className="mt-2 text-sm leading-6 text-gray-500">Continue with your Techware Google account. Your profile details will prefill the application.</p><button type="button" onClick={() => void signInWithGoogle()} disabled={startingOAuth} className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-tw-blue px-5 text-sm font-bold text-white disabled:opacity-60">{startingOAuth ? <><LoaderCircle size={16} className="animate-spin"/>Connecting…</> : <><GoogleIcon/> Continue with Google</>}</button><p className="mt-3 text-[10px] leading-4 text-gray-400">We use the Google sign-in already available on Techware.</p></section><AdminToast toast={toast} onDismiss={dismissToast}/></main>
 
   const steps = [
     { title: 'Your profile', icon: UserRound },
@@ -256,13 +337,14 @@ export default function VendorApplyPage() {
       <form onSubmit={submit} noValidate className="rounded-2xl border border-gray-100 bg-white p-4 shadow-card sm:rounded-3xl sm:p-7 md:p-9">
         {step === 1 && <section className="space-y-4 sm:space-y-5"><div className="border-b border-gray-100 pb-3"><h2 className="text-lg font-extrabold text-tw-navy sm:text-xl">Your profile</h2><p className="mt-1 text-xs text-gray-500 sm:text-sm">We use your existing Techware account. No identity number is requested.</p></div><div className="grid gap-4 sm:grid-cols-2 sm:gap-5"><label className={labelClass}>First name<input {...register('firstName')} autoComplete="given-name" className={fieldClass}/>{errors.firstName && <span className="mt-1 block text-[11px] text-rose-600">{errors.firstName.message}</span>}</label><label className={labelClass}>Last name<input {...register('lastName')} autoComplete="family-name" className={fieldClass}/>{errors.lastName && <span className="mt-1 block text-[11px] text-rose-600">{errors.lastName.message}</span>}</label><label className={labelClass}>Account email<input value={email} readOnly className={`${fieldClass} bg-gray-50 text-gray-500`}/></label><label className={labelClass}>Phone number<input {...register('phone')} type="tel" autoComplete="tel" placeholder="+234 800 000 0000" className={fieldClass}/>{errors.phone && <span className="mt-1 block text-[11px] text-rose-600">{errors.phone.message}</span>}</label><div><label className={labelClass}>Gender <span className="font-normal text-gray-400">(optional)</span></label><Controller name="gender" control={control} render={({ field }) => <CustomSelect ariaLabel="Gender" value={field.value || ''} onValueChange={field.onChange} options={GENDERS} triggerClassName="mt-1.5 min-h-11 rounded-lg border-gray-200 px-3 text-sm"/>}/></div></div></section>}
 
-        {step === 2 && <section className="space-y-4 sm:space-y-5"><div className="border-b border-gray-100 pb-3"><h2 className="text-lg font-extrabold text-tw-navy sm:text-xl">Business details</h2><p className="mt-1 text-xs text-gray-500 sm:text-sm">Add the public business and contact information customers can use.</p></div><div className="grid gap-4 sm:grid-cols-2 sm:gap-5"><label className={labelClass}>Business name<input {...register('companyName')} autoComplete="organization" className={fieldClass}/>{errors.companyName && <span className="mt-1 block text-[11px] text-rose-600">{errors.companyName.message}</span>}</label><div><label className={labelClass}>CAC registration type</label><Controller name="businessType" control={control} render={({ field }) => <CustomSelect ariaLabel="CAC registration type" value={field.value} onValueChange={field.onChange} options={BUSINESS_TYPES} triggerClassName="mt-1.5 min-h-11 rounded-lg border-gray-200 px-3 text-sm"/>}/></div><label className={labelClass}>CAC registration number<input {...register('cacNumber')} autoComplete="off" placeholder="BN or RC number" className={fieldClass}/>{errors.cacNumber && <span className="mt-1 block text-[11px] text-rose-600">{errors.cacNumber.message}</span>}</label><label className={labelClass}>Business email<input {...register('businessEmail')} type="email" autoComplete="email" className={fieldClass}/>{errors.businessEmail && <span className="mt-1 block text-[11px] text-rose-600">{errors.businessEmail.message}</span>}</label><label className={labelClass}>Business telephone<input {...register('businessPhone')} type="tel" autoComplete="tel" className={fieldClass}/>{errors.businessPhone && <span className="mt-1 block text-[11px] text-rose-600">{errors.businessPhone.message}</span>}</label><label className={`${labelClass} sm:col-span-2`}>Business address<input {...register('businessAddress')} autoComplete="street-address" className={fieldClass}/>{errors.businessAddress && <span className="mt-1 block text-[11px] text-rose-600">{errors.businessAddress.message}</span>}</label><label className={labelClass}>City / LGA<input {...register('city')} autoComplete="address-level2" className={fieldClass}/>{errors.city && <span className="mt-1 block text-[11px] text-rose-600">{errors.city.message}</span>}</label><div><label className={labelClass}>State</label><Controller name="state" control={control} render={({ field }) => <CustomSelect ariaLabel="Business state" value={field.value} onValueChange={field.onChange} options={STATES.map((state) => ({ value: state, label: state }))} triggerClassName="mt-1.5 min-h-11 rounded-lg border-gray-200 px-3 text-sm"/>}/>{errors.state && <span className="mt-1 block text-[11px] text-rose-600">{errors.state.message}</span>}</div><fieldset className="sm:col-span-2"><legend className={`${labelClass} mb-2`}>What do you sell? Choose all that apply.</legend>{categories.length ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{categories.map((category) => <label key={category.id} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${selectedCategories.includes(category.name) ? 'border-tw-blue bg-blue-50 text-tw-navy' : 'border-gray-200 text-gray-600'}`}><input type="checkbox" checked={selectedCategories.includes(category.name)} onChange={() => toggleCategory(category.name)} className="accent-blue-600"/>{category.name}</label>)}</div> : <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Product categories are unavailable. Try again after the catalog loads.</p>}{errors.categories && <span className="mt-1 block text-[11px] text-rose-600">{errors.categories.message}</span>}</fieldset></div></section>}
+        {step === 2 && <section className="space-y-4 sm:space-y-5"><div className="border-b border-gray-100 pb-3"><h2 className="text-lg font-extrabold text-tw-navy sm:text-xl">Business details</h2><p className="mt-1 text-xs text-gray-500 sm:text-sm">Add the public business and contact information customers can use.</p></div><div className="grid gap-4 sm:grid-cols-2 sm:gap-5"><label className={labelClass}>Business name<input {...register('companyName')} autoComplete="organization" className={fieldClass}/>{errors.companyName && <span className="mt-1 block text-[11px] text-rose-600">{errors.companyName.message}</span>}</label><div><label className={labelClass}>CAC registration type</label><Controller name="businessType" control={control} render={({ field }) => <CustomSelect ariaLabel="CAC registration type" value={field.value} onValueChange={field.onChange} options={BUSINESS_TYPES} triggerClassName="mt-1.5 min-h-11 rounded-lg border-gray-200 px-3 text-sm"/>}/></div><label className={labelClass}>CAC registration number<input {...register('cacNumber')} autoComplete="off" placeholder="BN or RC number" className={fieldClass}/>{errors.cacNumber && <span className="mt-1 block text-[11px] text-rose-600">{errors.cacNumber.message}</span>}</label><label className={labelClass}>Business email<input {...register('businessEmail')} type="email" autoComplete="email" className={fieldClass}/>{errors.businessEmail && <span className="mt-1 block text-[11px] text-rose-600">{errors.businessEmail.message}</span>}</label><label className={labelClass}>Business telephone<input {...register('businessPhone')} type="tel" autoComplete="tel" className={fieldClass}/>{errors.businessPhone && <span className="mt-1 block text-[11px] text-rose-600">{errors.businessPhone.message}</span>}</label><label className={`${labelClass} sm:col-span-2`}>Business address<input {...register('businessAddress')} autoComplete="street-address" className={fieldClass}/>{errors.businessAddress && <span className="mt-1 block text-[11px] text-rose-600">{errors.businessAddress.message}</span>}</label><div><label className={labelClass}>City / LGA</label>{lgaError ? <input {...register('city')} autoComplete="address-level2" placeholder="Enter city or LGA" className={fieldClass}/> : <Controller name="city" control={control} render={({ field }) => <CustomSelect ariaLabel="City or local government area" value={field.value} onValueChange={field.onChange} placeholder={!selectedState ? 'Select a state first' : lgaLoading ? 'Loading LGAs…' : lgaOptions.length ? 'Select a city or LGA' : 'LGAs unavailable'} options={lgaOptions} disabled={!selectedState || lgaLoading || !lgaOptions.length} triggerClassName="mt-1.5 min-h-11 rounded-lg border-gray-200 px-3 text-sm"/>}/>}{errors.city && <span className="mt-1 block text-[11px] text-rose-600">{errors.city.message}</span>}{selectedState && !lgaLoading && !lgaOptions.length && <span className="mt-1 block text-[11px] text-amber-700">Could not load LGAs. Check your connection and reload this page.</span>}</div><div><label className={labelClass}>State</label><Controller name="state" control={control} render={({ field }) => <CustomSelect ariaLabel="Business state" value={field.value} onValueChange={(value) => { field.onChange(value); setValue('city', '', { shouldValidate: true }) }} options={STATES.map((state) => ({ value: state, label: state }))} triggerClassName="mt-1.5 min-h-11 rounded-lg border-gray-200 px-3 text-sm"/>}/>{errors.state && <span className="mt-1 block text-[11px] text-rose-600">{errors.state.message}</span>}</div><fieldset className="sm:col-span-2"><legend className={`${labelClass} mb-2`}>What do you sell? Choose all that apply.</legend>{categories.length ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{categories.map((category) => <label key={category.id} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${selectedCategories.includes(category.name) ? 'border-tw-blue bg-blue-50 text-tw-navy' : 'border-gray-200 text-gray-600'}`}><input type="checkbox" checked={selectedCategories.includes(category.name)} onChange={() => toggleCategory(category.name)} className="accent-blue-600"/>{category.name}</label>)}</div> : <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Product categories are unavailable. Try again after the catalog loads.</p>}{errors.categories && <span className="mt-1 block text-[11px] text-rose-600">{errors.categories.message}</span>}</fieldset></div></section>}
 
-        {step === 3 && <section className="space-y-4 sm:space-y-5"><div className="border-b border-gray-100 pb-3"><h2 className="text-lg font-extrabold text-tw-navy sm:text-xl">Personalize your storefront</h2><p className="mt-1 text-xs text-gray-500 sm:text-sm">Your logo and color will appear on your vendor profile and dashboard.</p></div><div className="grid gap-5 sm:grid-cols-[1fr_1fr]"><div><label className={labelClass}>Business logo <span className="font-normal text-gray-400">(optional, JPG/PNG/WebP, max 5 MB)</span></label><label className="mt-2 flex min-h-36 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-4 text-center hover:border-tw-blue">{logoPreview ? <><img src={logoPreview} alt="Business logo preview" className="h-24 w-24 rounded-xl object-contain"/><span className="mt-2 text-[10px] text-gray-500">Tap to replace logo</span></> : <><ImagePlus className="text-tw-blue" size={26}/><span className="mt-2 text-xs font-semibold text-gray-700">Choose business logo</span><span className="mt-1 text-[10px] text-gray-400">PNG, JPG or WebP</span></>}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { setSubmitError('Logo must be 5 MB or smaller.'); return; } setSubmitError(''); setLogoFile(file); setLogoUrl(''); }}/></label>{logoFile && <button type="button" onClick={() => { setLogoFile(null); setLogoUrl(''); }} className="mt-2 inline-flex items-center gap-1 text-xs text-rose-600"><X size={13}/> Remove logo</button>}</div><div className="space-y-4"><div><label className={labelClass}>Brand color</label><div className="mt-2 flex items-center gap-3 rounded-xl border border-gray-200 p-3"><input type="color" value={brandColor} onChange={(event) => setValue('brandColor', event.target.value, { shouldValidate: true, shouldDirty: true })} aria-label="Choose your brand color" className="h-10 w-12 cursor-pointer rounded border-0 bg-transparent p-0"/><input {...register('brandColor')} aria-label="Brand color hex code" className="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 px-3 font-mono text-sm uppercase"/><span className="h-7 w-7 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: brandColor }}/></div>{errors.brandColor && <span className="mt-1 block text-[11px] text-rose-600">{errors.brandColor.message}</span>}<p className="mt-1 text-[10px] text-gray-400">Preview color for your store identity.</p></div><label className={labelClass}>Short store tagline <span className="font-normal text-gray-400">(optional)</span><input {...register('tagline')} maxLength={100} placeholder="Tech essentials, delivered with care" className={fieldClass}/></label></div></div><div className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4"><div><p className="text-xs font-bold text-tw-navy">CAC certificate <span className="font-normal text-gray-400">(optional, can be added after onboarding)</span></p><p className="mt-1 text-[10px] leading-4 text-gray-500">PDF, JPG or PNG up to 10 MB. You can skip this step and upload it later while signed in.</p></div><label className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-blue-200 bg-white px-3 text-center text-xs font-semibold text-blue-700">{cacFile?.name || 'Choose CAC certificate'}<input type="file" accept="application/pdf,image/jpeg,image/png" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 10 * 1024 * 1024) { setSubmitError('CAC certificate must be 10 MB or smaller.'); return; } setSubmitError(''); setCacFile(file); }}/></label>{cacFile && <button type="button" onClick={() => setCacFile(null)} className="inline-flex items-center gap-1 text-xs text-rose-600"><X size={13}/> Remove certificate</button>}</div><div className="space-y-3 rounded-xl bg-gray-50 p-4"><label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-gray-600"><input {...register('agreedToTerms')} type="checkbox" className="mt-1 accent-blue-600"/><span>I agree to Techware&apos;s vendor terms and marketplace policies.</span></label>{errors.agreedToTerms && <p className="text-[11px] text-rose-600">{errors.agreedToTerms.message}</p>}<label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-gray-600"><input {...register('agreedToQuality')} type="checkbox" className="mt-1 accent-blue-600"/><span>I confirm that product listings will be authentic and accurately described.</span></label>{errors.agreedToQuality && <p className="text-[11px] text-rose-600">{errors.agreedToQuality.message}</p>}</div><div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><ShieldCheck size={15} className="mr-1 inline"/>Your CAC registration details will be reviewed by Techware before your store is approved.</div></section>}
+        {step === 3 && <section className="space-y-4 sm:space-y-5"><div className="border-b border-gray-100 pb-3"><h2 className="text-lg font-extrabold text-tw-navy sm:text-xl">Personalize your storefront</h2><p className="mt-1 text-xs text-gray-500 sm:text-sm">Your logo and color will appear on your vendor profile and dashboard.</p></div><div className="grid gap-5 sm:grid-cols-[1fr_1fr]"><div><label className={labelClass}>Business logo <span className="font-normal text-gray-400">(optional, JPG/PNG/WebP, max 5 MB)</span></label><label className="mt-2 flex min-h-36 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 p-4 text-center hover:border-tw-blue">{logoPreview ? <><img src={logoPreview} alt="Business logo preview" className="h-24 w-24 rounded-xl object-contain"/><span className="mt-2 text-[10px] text-gray-500">Tap to replace logo</span></> : <><ImagePlus className="text-tw-blue" size={26}/><span className="mt-2 text-xs font-semibold text-gray-700">Choose business logo</span><span className="mt-1 text-[10px] text-gray-400">PNG, JPG or WebP</span></>}<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 5 * 1024 * 1024) { showToast("error", 'Logo must be 5 MB or smaller.'); return; }  setLogoFile(file); setLogoUrl(''); }}/></label>{logoFile && <button type="button" onClick={() => { setLogoFile(null); setLogoUrl(''); }} className="mt-2 inline-flex items-center gap-1 text-xs text-rose-600"><X size={13}/> Remove logo</button>}</div><div className="space-y-4"><div><label className={labelClass}>Brand color</label><div className="mt-2 flex items-center gap-3 rounded-xl border border-gray-200 p-3"><input type="color" value={brandColor} onChange={(event) => setValue('brandColor', event.target.value, { shouldValidate: true, shouldDirty: true })} aria-label="Choose your brand color" className="h-10 w-12 cursor-pointer rounded border-0 bg-transparent p-0"/><input {...register('brandColor')} aria-label="Brand color hex code" className="h-10 min-w-0 flex-1 rounded-lg border border-gray-200 px-3 font-mono text-sm uppercase"/><span className="h-7 w-7 shrink-0 rounded-full border border-black/10" style={{ backgroundColor: brandColor }}/></div>{errors.brandColor && <span className="mt-1 block text-[11px] text-rose-600">{errors.brandColor.message}</span>}<p className="mt-1 text-[10px] text-gray-400">Preview color for your store identity.</p></div><label className={labelClass}>Short store tagline <span className="font-normal text-gray-400">(optional)</span><input {...register('tagline')} maxLength={100} placeholder="Tech essentials, delivered with care" className={fieldClass}/></label></div></div><div className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4"><div><p className="text-xs font-bold text-tw-navy">CAC certificate <span className="font-normal text-gray-400">(optional, can be added after onboarding)</span></p><p className="mt-1 text-[10px] leading-4 text-gray-500">PDF, JPG or PNG up to 10 MB. You can skip this step and upload it later while signed in.</p></div><label className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-blue-200 bg-white px-3 text-center text-xs font-semibold text-blue-700">{cacFile?.name || 'Choose CAC certificate'}<input type="file" accept="application/pdf,image/jpeg,image/png" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 10 * 1024 * 1024) { showToast("error", 'CAC certificate must be 10 MB or smaller.'); return; }  setCacFile(file); }}/></label>{cacFile && <button type="button" onClick={() => setCacFile(null)} className="inline-flex items-center gap-1 text-xs text-rose-600"><X size={13}/> Remove certificate</button>}</div><div className="space-y-3 rounded-xl bg-gray-50 p-4"><label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-gray-600"><input {...register('agreedToTerms')} type="checkbox" className="mt-1 accent-blue-600"/><span>I agree to Techware&apos;s vendor terms and marketplace policies.</span></label>{errors.agreedToTerms && <p className="text-[11px] text-rose-600">{errors.agreedToTerms.message}</p>}<label className="flex cursor-pointer items-start gap-2.5 text-xs leading-5 text-gray-600"><input {...register('agreedToQuality')} type="checkbox" className="mt-1 accent-blue-600"/><span>I confirm that product listings will be authentic and accurately described.</span></label>{errors.agreedToQuality && <p className="text-[11px] text-rose-600">{errors.agreedToQuality.message}</p>}</div><div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><ShieldCheck size={15} className="mr-1 inline"/>Your CAC registration details will be reviewed by Techware before your store is approved.</div></section>}
 
-        {submitError && <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{submitError}</p>}
+
         <footer className="mt-6 flex items-center justify-between gap-3 border-t border-gray-100 pt-4 sm:mt-8 sm:pt-5"><button type="button" onClick={() => { if (step > 1) setStep((current) => current - 1); else router.push('/vendor/register'); }} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-gray-500 hover:bg-gray-50 sm:px-4"><ArrowLeft size={15}/>{step === 1 ? 'Cancel' : 'Back'}</button>{step < 3 ? <button type="button" onClick={() => void nextStep()} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-tw-blue px-4 text-xs font-bold text-white sm:px-5">Continue <ArrowRight size={15}/></button> : <button type="submit" disabled={submitting || uploadingLogo} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-tw-blue px-4 text-xs font-bold text-white disabled:opacity-60 sm:px-5">{submitting || uploadingLogo ? <><LoaderCircle size={15} className="animate-spin"/>Submitting…</> : <>Submit application <CheckCircle2 size={15}/></>}</button>}</footer>
       </form>
     </div>
+    <AdminToast toast={toast} onDismiss={dismissToast}/>
   </main>
 }
