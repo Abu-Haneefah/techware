@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
+import InstallAppPrompt from '@/components/layout/InstallAppPrompt'
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -17,5 +18,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <Navbar />
     <main>{children}</main>
     <Footer />
+    <InstallAppPrompt />
   </>
 }
