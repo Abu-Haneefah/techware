@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ChevronRight, ShoppingBag, Trash2, Plus, Minus, ArrowRight, Tag, MessageCircle } from 'lucide-react'
 import { useShop } from '@/context/ShopContext'
 import { createClient } from '@/lib/supabase/client'
+import SignInPromptModal from '@/components/account/SignInPromptModal'
 
 type WhatsAppOrderLink = { vendorId: string; name: string; url: string }
 
@@ -19,6 +20,7 @@ export default function CartPage() {
   const [openingWhatsApp, setOpeningWhatsApp] = useState(false)
   const [orderError, setOrderError] = useState('')
   const [whatsappOrders, setWhatsappOrders] = useState<WhatsAppOrderLink[]>([])
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
 
   const updateQty = (productId: string, currentQty: number, delta: number) => {
     updateQuantity(productId, currentQty + delta)
@@ -31,10 +33,12 @@ export default function CartPage() {
 
   const orderViaWhatsApp = async () => {
     if (!items.length || openingWhatsApp) return
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { setShowSignInPrompt(true); return }
     setOpeningWhatsApp(true)
     setOrderError('')
     setWhatsappOrders([])
-    const supabase = createClient()
     try {
       const { data: productRows, error: productError } = await supabase
         .from('products')
@@ -49,9 +53,8 @@ export default function CartPage() {
         : { data: [], error: null }
       if (vendorError) throw vendorError
       const vendors = new Map((vendorRows || []).map((vendor) => [vendor.id, vendor]))
-      const { data: { user } } = await supabase.auth.getUser()
       let customer = { name: '', email: '', phone: '', address: '' }
-      if (user) {
+      {
         const [{ data: profile }, { data: address }] = await Promise.all([
           supabase.from('profiles').select('full_name, email, phone').eq('id', user.id).maybeSingle(),
           supabase.from('addresses').select('recipient, phone, street, city, state').eq('user_id', user.id).order('is_default', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle(),
@@ -115,7 +118,7 @@ export default function CartPage() {
     }
   }
 
-  return (
+  return <>
     <div className="min-h-screen bg-tw-grey">
       {/* Breadcrumb */}
       <div className="bg-white border-b border-gray-100">
@@ -310,7 +313,7 @@ export default function CartPage() {
                 {orderError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">{orderError}</p>}
                 {whatsappOrders.length > 0 && <div className="space-y-2" aria-live="polite">
                   <p className="text-xs font-semibold text-gray-600">Your order details are ready. Continue with each vendor:</p>
-                  {whatsappOrders.map((order) => <a key={order.vendorId} href={order.url} target="_blank" rel="noopener noreferrer" className="flex w-full items-center justify-center gap-2 rounded-xl bg-tw-green px-3 py-2.5 text-sm font-bold text-white transition-colors hover:bg-tw-green-dark">
+                  {whatsappOrders.map((order) => <a key={order.vendorId} href={order.url} target="_blank" rel="noopener noreferrer" onClick={async (event) => { event.preventDefault(); const popup=window.open('about:blank','_blank'); const {data:{user}}=await createClient().auth.getUser(); if(!user){popup?.close();setShowSignInPrompt(true);return} if(popup)popup.location.href=order.url;else window.location.href=order.url }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-tw-green px-3 py-2.5 text-sm font-bold text-white transition-colors hover:bg-tw-green-dark">
                     <MessageCircle size={16} /> Chat with {order.name}
                   </a>)}
                 </div>}
@@ -326,5 +329,6 @@ export default function CartPage() {
         )}
       </div>
     </div>
-  )
+    <SignInPromptModal open={showSignInPrompt} returnTo="/cart" onClose={() => setShowSignInPrompt(false)}/>
+  </>
 }

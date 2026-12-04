@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import {
-  ChevronRight, Heart, ShoppingBag, Share2, Shield, Award, Truck,
+  ChevronRight, Heart, ShoppingBag, Share2, Shield, Award, Truck, Video,
   RefreshCcw, Star, ChevronLeft, ChevronRight as ChevronRightIcon,
   CheckCircle, Minus, Plus, MessageCircle, X
 } from 'lucide-react'
@@ -14,6 +14,7 @@ import { createClient } from '@/lib/supabase/client'
 import ProductCard from '@/components/ui/ProductCard'
 import Product3DViewer, { type ModelType } from '@/components/3d/Product3DViewer'
 import ProductReviewForm, { type SavedProductReview } from '@/components/product/ProductReviewForm'
+import SignInPromptModal from '@/components/account/SignInPromptModal'
 import { useShop } from '@/context/ShopContext'
 import { Sparkles, Eye as EyeIcon } from 'lucide-react'
 
@@ -76,7 +77,8 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1)
   const [activeTab, setActiveTab] = useState<'specs' | 'reviews' | 'warranty'>('specs')
   const [addedToCart, setAddedToCart] = useState(false)
-  const [viewMode, setViewMode] = useState<'photos' | '3d'>('photos')
+  const [viewMode, setViewMode] = useState<'photos' | '3d' | 'video'>('photos')
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
 
   const { addToCart, toggleWishlist, isInWishlist } = useShop()
   const isWishlisted = product ? isInWishlist(product.id) : false
@@ -108,6 +110,15 @@ export default function ProductDetailPage() {
     }
   }
 
+  async function orderViaWhatsApp() {
+    const currentProduct = product
+    if (!currentProduct) return
+    const { data: { user } } = await createClient().auth.getUser()
+    if (!user) { setShowSignInPrompt(true); return }
+    const message = `Hi Techware, I want to order ${currentProduct.title}`
+    window.location.href = `https://wa.me/2349069115484?text=${encodeURIComponent(message)}`
+  }
+
   const reloadReviewData = async () => {
     if (!product) return
     const supabase = createClient()
@@ -122,6 +133,7 @@ export default function ProductDetailPage() {
   }
 
   return (
+    <>
     <div className="min-h-screen bg-tw-grey">
       {/* Breadcrumb */}
       <div className="bg-white border-b border-gray-100">
@@ -148,9 +160,9 @@ export default function ProductDetailPage() {
 
             {/* Image gallery */}
             <div className="bg-gray-50 p-3 sm:p-5 md:p-8 border-b lg:border-b-0 lg:border-r border-gray-100">
-              {/* View Mode Toggle: Photos vs 3D */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="inline-flex items-center p-1 rounded-2xl bg-white border border-gray-200/80 shadow-sm">
+              {/* Product media modes */}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-gray-200/80 bg-white p-1 shadow-sm">
                   <button
                     onClick={() => setViewMode('photos')}
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all ${
@@ -171,13 +183,16 @@ export default function ProductDetailPage() {
                   >
                     <Sparkles size={14} /> 3D View (360°)
                   </button>
+                  {product.video_url && <button onClick={() => setViewMode('video')} className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${viewMode === 'video' ? 'bg-tw-blue text-white shadow-blue' : 'text-tw-blue hover:bg-blue-50'}`}><Video size={14}/>Product video</button>}
                 </div>
                 <span className="text-[11px] text-gray-400 font-medium italic hidden sm:inline">
                   &quot;See it from every side&quot;
                 </span>
               </div>
 
-              {viewMode === '3d' ? (
+              {viewMode === 'video' && product.video_url ? (
+                <div className="mb-4 overflow-hidden rounded-2xl bg-slate-950 shadow-sm"><video src={product.video_url} poster={product.images[currentImage]} controls playsInline preload="metadata" className="aspect-square w-full object-contain" aria-label={`${product.title} product video`}/></div>
+              ) : viewMode === '3d' ? (
                 <div className="mb-4">
                   <Product3DViewer
                     modelType={getModelType(product.category)}
@@ -354,15 +369,14 @@ export default function ProductDetailPage() {
               </div>
 
               {/* WhatsApp order */}
-              <a
-                href={`https://wa.me/2349069115484?text=Hi%20Techware%2C%20I%20want%20to%20order%20${encodeURIComponent(product.title)}`}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => void orderViaWhatsApp()}
                 className="flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-tw-green/30 bg-tw-green/5 text-tw-green-dark font-semibold text-sm hover:bg-tw-green/10 transition-colors duration-150"
               >
                 <MessageCircle size={18} />
                 Order via WhatsApp
-              </a>
+              </button>
 
               {/* Trust badges */}
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-100">
@@ -529,5 +543,7 @@ export default function ProductDetailPage() {
         )}
       </div>
     </div>
+    <SignInPromptModal open={showSignInPrompt} returnTo={`/product/${slug}`} onClose={() => setShowSignInPrompt(false)}/>
+    </>
   )
 }

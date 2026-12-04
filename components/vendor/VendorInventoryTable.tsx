@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { LoaderCircle, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
+import MiniSpinner from '@/components/admin/MiniSpinner'
 import AdminToast from '@/components/admin/AdminToast'
 import { useAdminToast } from '@/components/admin/useAdminToast'
 import { createClient } from '@/lib/supabase/client'
@@ -14,7 +15,7 @@ type InventoryProduct = { id: string; title: string; stock_quantity: number; sta
 
 function StockRow({ product, disabled, saving, onSave }: { product: InventoryProduct; disabled: boolean; saving: boolean; onSave: (stock: string) => Promise<void> }) {
   const { register, handleSubmit, formState: { errors } } = useForm<{ stock: string }>({ resolver: zodResolver(stockSchema), defaultValues: { stock: String(product.stock_quantity) } })
-  return <form onSubmit={handleSubmit((values) => onSave(values.stock))} className="flex items-start gap-2"><div className="min-w-0 flex-1"><label className="sr-only" htmlFor={`stock-${product.id}`}>New stock quantity for {product.title}</label><input id={`stock-${product.id}`} {...register('stock')} inputMode="numeric" disabled={disabled || saving} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-400 disabled:bg-slate-50"/>{errors.stock && <p className="mt-1 text-[10px] text-rose-600">{errors.stock.message}</p>}</div><button type="submit" disabled={disabled || saving} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-white disabled:opacity-50" style={{ backgroundColor: 'var(--vendor-brand, #1d4ed8)' }}>{saving ? <LoaderCircle size={14} className="animate-spin"/> : <Save size={14}/>}Save</button></form>
+  return <form onSubmit={handleSubmit((values) => onSave(values.stock))} className="flex items-start gap-2"><div className="min-w-0 flex-1"><label className="sr-only" htmlFor={`stock-${product.id}`}>New stock quantity for {product.title}</label><input id={`stock-${product.id}`} {...register('stock')} inputMode="numeric" disabled={disabled || saving} className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-400 disabled:bg-slate-50"/>{errors.stock && <p className="mt-1 text-[10px] text-rose-600">{errors.stock.message}</p>}</div><button type="submit" disabled={disabled || saving} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-bold text-white disabled:opacity-50" style={{ backgroundColor: 'var(--vendor-brand, #1d4ed8)' }}>{saving ? <MiniSpinner size={14}/> : <Save size={14}/>}Save</button></form>
 }
 
 export default function VendorInventoryTable({ products, vendorStatus }: { products: InventoryProduct[]; vendorStatus: string }) {

@@ -10,7 +10,7 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
     supabase.from('products').select('id,vendor_id,title,slug,brand_id,category_id,price,compare_at_price,stock_quantity,condition,custom_condition,warranty_info,description,specifications,status,rejection_reason,created_at,updated_at,approved_by,approved_at').eq('id', params.id).maybeSingle(),
     supabase.from('categories').select('id,name').order('name'),
     supabase.from('brands').select('id,name').order('name'),
-    supabase.from('product_images').select('id,url,display_order,is_primary').eq('product_id', params.id).order('display_order'),
+    supabase.from('product_images').select('id,url,storage_path,display_order,is_primary').eq('product_id', params.id).order('display_order'),
     supabase.from('collections').select('id,name,auto_new_arrivals').order('display_order'),
     supabase.from('product_collections').select('collection_id').eq('product_id', params.id),
   ])

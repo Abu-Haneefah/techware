@@ -7,6 +7,7 @@ export interface LiveProduct extends ProductCardData {
   images: string[]
   category: string
   warranty_info: string
+  video_url?: string | null
   stock_quantity: number
   vendorId?: string | null
   created_at?: string
@@ -75,6 +76,7 @@ function mapDbProduct(row: Record<string, unknown>): LiveProduct {
     description: String(row.description || ''),
     specifications: specsObj,
     warranty_info: String(row.warranty_info || 'Warranty information not provided.'),
+    video_url: row.video_url ? String(row.video_url) : null,
   }
 }
 
@@ -103,6 +105,7 @@ export function getLiveProducts(): Promise<LiveProduct[]> {
         condition,
         custom_condition,
         warranty_info,
+        video_url,
         average_rating,
         review_count,
         status,
@@ -144,6 +147,7 @@ export async function getLiveProductBySlug(slug: string): Promise<LiveProduct | 
         condition,
         custom_condition,
         warranty_info,
+        video_url,
         average_rating,
         review_count,
         status,
@@ -377,6 +381,8 @@ export async function createLiveOrder(input: CreateOrderInput): Promise<{
   error?: string
 }> {
   const supabase = createClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) throw new Error('Sign in to your Techware account before placing an order.')
   const orderRef = `TW-${Math.floor(100000 + Math.random() * 900000)}`
   let orderId = `ord-${Date.now()}`
   let savedToSupabase = false
@@ -397,9 +403,7 @@ export async function createLiveOrder(input: CreateOrderInput): Promise<{
   }
 
   try {
-    const { data: { user } } = await supabase.auth.getUser()
-
-    if (user?.id) {
+    {
       const { data: orderData, error: orderError } = await supabase
         .from('orders')
         .insert({

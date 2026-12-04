@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { ArrowDown, ArrowUp, Check, Eye, EyeOff, LoaderCircle, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Eye, EyeOff, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import MiniSpinner from "@/components/admin/MiniSpinner";
 import type { AdminToastMessage } from "@/components/admin/useAdminToast";
 
 type Category = { id: string; name: string; slug: string; description: string | null; display_order: number; is_active: boolean; productCount: number };
@@ -154,7 +155,7 @@ export default function CategoryCollectionManager({ onToast }: { onToast: (kind:
   const activeCollection = collections.find((collection) => collection.id === selectedCollection) || null;
   const visibleProducts = products.filter((product) => `${product.title} ${product.status}`.toLowerCase().includes(search.toLowerCase()));
 
-  if (loading) return <div className="grid min-h-64 place-items-center rounded-2xl border border-slate-100 bg-white"><LoaderCircle className="animate-spin text-blue-600" /></div>;
+  if (loading) return <div className="grid min-h-64 place-items-center rounded-2xl border border-slate-100 bg-white"><MiniSpinner size={22} className="text-blue-600" /></div>;
 
   return <div className="space-y-5">
     <header className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_4px_20px_rgba(15,35,75,.035)] sm:flex-row sm:items-center sm:justify-between">

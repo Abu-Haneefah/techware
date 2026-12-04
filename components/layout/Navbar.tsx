@@ -9,6 +9,7 @@ import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import AdminToast from "@/components/admin/AdminToast";
 import { useAdminToast } from "@/components/admin/useAdminToast";
 import NotificationBell from "@/components/notifications/NotificationBell";
+import SignInPromptModal from '@/components/account/SignInPromptModal'
 import {
   Search,
   ShoppingBag,
@@ -99,6 +100,7 @@ export default function Navbar() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [showOrderSignIn, setShowOrderSignIn] = useState(false);
   const supabase = useMemo(() => createClient(), []);
   const { toast, showToast, dismissToast } = useAdminToast();
 
@@ -231,19 +233,20 @@ export default function Navbar() {
 
   const { cartCount, wishlistCount } = useShop();
 
+  async function orderWithTechware() {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) { setShowOrderSignIn(true); return }
+    window.location.href = 'https://wa.me/2349069115484'
+  }
+
   return (
     <>
       {/* Top announcement bar */}
       <div className="bg-tw-navy text-white text-xs md:text-sm py-2 px-4 text-center">
         <span>🇳🇬 Free delivery on orders over ₦250,000 · </span>
-        <a
-          href="https://wa.me/2349069115484"
-          className="text-tw-green font-semibold hover:underline"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        <button type="button" onClick={() => void orderWithTechware()} className="text-tw-green font-semibold hover:underline">
           Order on WhatsApp: +234 906 911 5484
-        </a>
+        </button>
       </div>
 
       {/* Main Navbar */}
@@ -657,6 +660,7 @@ export default function Navbar() {
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => void signOut()}
       />
+      <SignInPromptModal open={showOrderSignIn} returnTo="/" onClose={() => setShowOrderSignIn(false)}/>
       <AdminToast toast={toast} onDismiss={dismissToast} />
     </>
   );

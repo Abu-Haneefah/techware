@@ -143,11 +143,6 @@ export default function HeroBanner() {
                 ✓ ORIGINAL BRANDS
               </div>
 
-              {/* Floating badge: Stats */}
-              <div className="absolute -top-4 -right-4 bg-white text-tw-navy text-xs font-bold px-4 py-2.5 rounded-2xl shadow-card">
-                <div className="text-tw-blue text-lg font-black leading-none">500+</div>
-                <div className="text-gray-500 text-xs">Products</div>
-              </div>
             </div>
           </div>
         </div>

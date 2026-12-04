@@ -472,6 +472,8 @@ export default function AccountPage() {
             Continue with Google
           </button>
 
+          <p className="text-center text-[10px] leading-5 text-gray-400">By continuing, you agree to our <Link href="/terms" className="font-semibold text-tw-blue hover:underline">Terms of Service</Link> and acknowledge our <Link href="/privacy" className="font-semibold text-tw-blue hover:underline">Privacy Policy</Link>.</p>
+
           <div className="text-center pt-2 border-t border-gray-100">
             <p className="text-xs text-gray-400">
               Want to sell on Techware?{' '}
