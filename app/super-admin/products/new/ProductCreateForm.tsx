@@ -11,6 +11,9 @@ import CustomSelect, { type CustomSelectOption } from '@/components/ui/CustomSel
 import AdminToast from '@/components/admin/AdminToast'
 import { useAdminToast } from '@/components/admin/useAdminToast'
 import { createClient } from '@/lib/supabase/client'
+import ConfirmDialog from '@/components/admin/ConfirmDialog'
+import MiniSpinner from '@/components/admin/MiniSpinner'
+import MiniLoadingOverlay from '@/components/admin/MiniLoadingOverlay'
 
 const productSchema = z.object({
   title: z.string().trim().min(2, 'Product name must be at least 2 characters').max(140, 'Product name must be 140 characters or less'),
@@ -69,6 +72,8 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
   const [mediaError, setMediaError] = useState('')
   const [specs, setSpecs] = useState<Array<{ key: string; value: string }>>([])
   const [publishing, setPublishing] = useState(false)
+  const [confirmPublish, setConfirmPublish] = useState(false)
+  const [pendingPublishValues, setPendingPublishValues] = useState<ProductValues | null>(null)
   const [uploadProgress, setUploadProgress] = useState(0)
   const { register, control, setValue, handleSubmit, formState: { errors, isSubmitting } } = useForm<ProductValues>({
     resolver: zodResolver(productSchema),
@@ -243,7 +248,21 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
   }
 
   function submitWithStatus(publish: boolean) {
-    void handleSubmit((values) => createProduct(values, publish))()
+    void handleSubmit((values) => {
+      if (publish && mode === 'admin') {
+        setPendingPublishValues(values)
+        setConfirmPublish(true)
+        return
+      }
+      return createProduct(values, publish)
+    })()
+  }
+
+  async function confirmAndPublish() {
+    if (!pendingPublishValues) return
+    await createProduct(pendingPublishValues, true)
+    setConfirmPublish(false)
+    setPendingPublishValues(null)
   }
 
   const categoryOptions: CustomSelectOption[] = categories.map((item) => ({ value: item.id, label: item.name }))
@@ -252,7 +271,7 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
   return <>
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div><Link href={mode === 'vendor' ? '/vendor/dashboard/products' : '/super-admin/products'} className="inline-flex items-center gap-2 text-sm font-semibold" style={{ color: actionColor }}><ArrowLeft size={16} />Products</Link><p className="mt-3 text-xs font-semibold uppercase tracking-wider" style={{ color: actionColor }}>{mode === 'vendor' ? 'Vendor catalog' : 'Catalog management'}</p><h2 className="mt-1 text-2xl font-black text-[#0b1b3f]">Add product</h2><p className="mt-2 text-sm text-slate-500">{mode === 'vendor' ? 'Submit your listing to Techware for review before it appears in the marketplace.' : 'Create a Techware marketplace listing with product details and media.'}</p></div>
-      <div className="flex gap-2"><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(false)} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><Save size={15} />Save draft</button><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(true)} style={{ backgroundColor: actionColor }} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-sm disabled:opacity-50"><UploadCloud size={15} />{publishing ? (mode === 'vendor' ? 'Submitting…' : 'Publishing…') : (mode === 'vendor' ? 'Submit for review' : 'Publish product')}</button></div>
+      <div className="flex gap-2"><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(false)} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">{isSubmitting && !publishing ? <MiniSpinner size={15}/> : <Save size={15} />}Save draft</button><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(true)} style={{ backgroundColor: actionColor }} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-sm disabled:opacity-50">{publishing ? <MiniSpinner size={15}/> : <UploadCloud size={15} />}{publishing ? (mode === 'vendor' ? 'Submitting…' : 'Publishing…') : (mode === 'vendor' ? 'Submit for review' : 'Publish product')}</button></div>
     </div>
     <form onSubmit={handleSubmit((values) => createProduct(values, false))} className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section className="space-y-5">
@@ -295,9 +314,11 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
         {mediaError && <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">{mediaError}</p>}
         <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-5 text-blue-900"><p className="font-bold">Publishing</p><p className="mt-1 text-blue-800/75">Published products appear in the marketplace immediately. Save as a draft to finish later.</p></div>
         {isSubmitting && <div role="status" className="rounded-xl border border-blue-100 bg-white p-3"><div className="flex items-center justify-between text-[11px] font-semibold text-slate-600"><span>{publishing ? 'Publishing product' : 'Saving draft'}</span><span>{uploadProgress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-blue-50"><div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${uploadProgress}%` }} /></div></div>}
-        <div className="grid grid-cols-2 gap-2"><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(false)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><Save size={14}/>Save draft</button><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(true)} style={{ backgroundColor: actionColor }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold text-white disabled:opacity-50"><UploadCloud size={14}/>{publishing ? (mode === 'vendor' ? 'Submitting…' : 'Publishing…') : (mode === 'vendor' ? 'Submit for review' : 'Publish')}</button></div>
+        <div className="grid grid-cols-2 gap-2"><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(false)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">{isSubmitting && !publishing ? <MiniSpinner size={14}/> : <Save size={14}/>}Save draft</button><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(true)} style={{ backgroundColor: actionColor }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold text-white disabled:opacity-50">{publishing ? <MiniSpinner size={14}/> : <UploadCloud size={14}/>} {publishing ? (mode === 'vendor' ? 'Submitting…' : 'Publishing…') : (mode === 'vendor' ? 'Submit for review' : 'Publish')}</button></div>
       </aside>
     </form>
     <AdminToast toast={toast} onDismiss={dismissToast}/>
+    <ConfirmDialog open={confirmPublish} title={`Publish ${pendingPublishValues?.title || 'this product'}?`} message="This product will be published to the marketplace and visible to customers as soon as it is saved." confirmLabel="Publish product" loadingLabel="Publishing…" confirmClassName="bg-blue-700 hover:bg-blue-800" loading={publishing} onCancel={() => { if (!publishing) { setConfirmPublish(false); setPendingPublishValues(null) } }} onConfirm={() => void confirmAndPublish()} />
+    {(isSubmitting || publishing) && <MiniLoadingOverlay message={publishing ? 'Publishing product…' : 'Saving product…'} progress={uploadProgress}/ >}
   </>
 }

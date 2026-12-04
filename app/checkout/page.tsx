@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   ChevronRight, MapPin, User, Phone, Mail, Truck,
@@ -10,6 +10,9 @@ import {
 import { useShop } from '@/context/ShopContext'
 import { createLiveOrder, type PlacedOrderSummary } from '@/lib/supabase-service'
 import CustomSelect from '@/components/ui/CustomSelect'
+import { createClient } from '@/lib/supabase/client'
+import SignInPromptModal from '@/components/account/SignInPromptModal'
+import MiniSpinner from '@/components/admin/MiniSpinner'
 
 function formatPrice(kobo: number) {
   return '₦' + (kobo / 100).toLocaleString('en-NG')
@@ -30,6 +33,13 @@ const DELIVERY_OPTIONS = [
 
 export default function CheckoutPage() {
   const { cart, cartSubtotal, clearCart } = useShop()
+  const [authState, setAuthState] = useState<'checking' | 'signed_in' | 'signed_out'>('checking')
+
+  useEffect(() => {
+    let active = true
+    void createClient().auth.getUser().then(({ data }) => { if (active) setAuthState(data.user ? 'signed_in' : 'signed_out') })
+    return () => { active = false }
+  }, [])
 
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [delivery, setDelivery] = useState('standard')
@@ -326,6 +336,9 @@ export default function CheckoutPage() {
       <span className={`text-sm font-semibold hidden sm:block ${step >= num ? 'text-tw-navy' : 'text-gray-400'}`}>{label}</span>
     </div>
   )
+
+  if (authState === 'checking') return <main className="grid min-h-[70vh] place-items-center bg-tw-grey"><MiniSpinner size={26} className="text-tw-blue"/></main>
+  if (authState === 'signed_out') return <main className="min-h-[70vh] bg-tw-grey"><SignInPromptModal open returnTo="/checkout" onClose={() => { window.location.href = '/' }}/></main>
 
   return (
     <div className="min-h-screen bg-tw-grey">

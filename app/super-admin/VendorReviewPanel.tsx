@@ -8,7 +8,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Building2,
   ExternalLink,
-  LoaderCircle,
   Mail,
   MapPin,
   Phone,
@@ -17,6 +16,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import MiniSpinner from "@/components/admin/MiniSpinner";
 import type { LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import AdminToast from "@/components/admin/AdminToast";
@@ -234,7 +234,7 @@ export default function VendorReviewPanel({
           )}
           {loading ? (
             <div className="grid min-h-40 place-items-center">
-              <LoaderCircle className="animate-spin text-blue-600" />
+              <MiniSpinner size={20} className="text-blue-600" />
             </div>
           ) : (
             <>
@@ -452,7 +452,7 @@ export default function VendorReviewPanel({
         </footer>
         {saving && (
           <div className="absolute inset-0 grid place-items-center bg-white/60">
-            <LoaderCircle className="animate-spin text-blue-600" />
+            <MiniSpinner size={20} className="text-blue-600" />
           </div>
         )}
       </section>

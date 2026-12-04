@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { Controller } from 'react-hook-form'
-import { Camera, LoaderCircle, Save } from 'lucide-react'
+import { Camera, Save } from 'lucide-react'
+import MiniSpinner from '@/components/admin/MiniSpinner'
 import { createClient } from '@/lib/supabase/client'
 import CustomSelect from '@/components/ui/CustomSelect'
 import AdminToast from '@/components/admin/AdminToast'
@@ -220,7 +221,7 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
 
       <div className="flex justify-end">
         <button type="submit" disabled={isSubmitting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-tw-blue px-4 text-xs font-bold text-white hover:bg-tw-blue-dark disabled:opacity-60">
-          {isSubmitting ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={15} />}
+          {isSubmitting ? <MiniSpinner size={15} /> : <Save size={15} />}
           {isSubmitting ? 'Saving…' : 'Save profile'}
         </button>
       </div>

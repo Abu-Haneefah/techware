@@ -103,11 +103,11 @@ export default function Footer() {
                 +234 906 911 5484 (WhatsApp)
               </a>
               <a
-                href="mailto:hello@techware.ng"
+                href="mailto:techware9ja@gmail.com"
                 className="flex items-center gap-2 text-sm text-white/70 hover:text-white transition-colors duration-150"
               >
                 <Mail size={15} />
-                hello@techware.ng
+                techware9ja@gmail.com
               </a>
               <div className="flex items-start gap-2 text-sm text-white/60">
                 <MapPin size={15} className="mt-0.5 flex-shrink-0" />
