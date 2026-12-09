@@ -133,6 +133,7 @@ export default function VendorApplyPage() {
       if (!formData.cacNumber.trim()) errs.cacNumber = 'CAC registration or BN/RC number is required'
       if (!formData.businessAddress.trim()) errs.businessAddress = 'Store/office address is required'
       if (!formData.city.trim()) errs.city = 'City is required'
+      if (!formData.state.trim()) errs.state = 'State is required'
       if (formData.categories.length === 0) errs.categories = 'Select at least one product category'
     } else if (step === 3) {
       if (!formData.cacDocName) errs.cacDocName = 'Please upload your CAC certificate or registration document'
@@ -507,7 +508,22 @@ export default function VendorApplyPage() {
                   <label className="block text-xs font-bold text-tw-navy uppercase tracking-wider mb-1.5">
                     State (Base of Operations) *
                   </label>
-                  <CustomSelect ariaLabel="State of business operations" value={formData.state} onValueChange={(value) => updateField('state', value)} triggerClassName="rounded-xl border-gray-200 px-4 py-3" options={NIGERIAN_STATES.map((state) => ({ value: state, label: state }))} />
+                  <input
+                    type="text"
+                    list="vendor-nigerian-states"
+                    value={formData.state}
+                    onChange={(e) => updateField('state', e.target.value)}
+                    placeholder="Choose a state or type it manually"
+                    autoComplete="address-level1"
+                    className={`w-full px-4 py-3 rounded-xl border text-sm outline-none transition-all ${
+                      errors.state ? 'border-red-500 bg-red-50/20' : 'border-gray-200 focus:border-tw-blue'
+                    }`}
+                  />
+                  <datalist id="vendor-nigerian-states">
+                    {NIGERIAN_STATES.map((state) => <option key={state} value={state} />)}
+                  </datalist>
+                  <p className="mt-1 text-[10px] text-gray-400">Select a suggestion or type the state if it is not listed.</p>
+                  {errors.state && <p className="text-red-500 text-xs mt-1">{errors.state}</p>}
                 </div>
 
                 <div>
@@ -518,11 +534,13 @@ export default function VendorApplyPage() {
                     type="text"
                     value={formData.city}
                     onChange={(e) => updateField('city', e.target.value)}
-                    placeholder="e.g. Ikeja, Lekki, or Port Harcourt"
+                    placeholder="Type your city or LGA, e.g. Ikeja"
+                    autoComplete="address-level2"
                     className={`w-full px-4 py-3 rounded-xl border text-sm outline-none transition-all ${
                       errors.city ? 'border-red-500 bg-red-50/20' : 'border-gray-200 focus:border-tw-blue'
                     }`}
                   />
+                  <p className="mt-1 text-[10px] text-gray-400">You can enter the LGA or city manually; it does not depend on the state list.</p>
                   {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
                 </div>
 
