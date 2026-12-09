@@ -342,6 +342,12 @@ export default function SuperAdminDashboard() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [viewingCustomer, setViewingCustomer] = useState<Profile | null>(null);
   const [reviewingVendor, setReviewingVendor] = useState<Vendor | null>(null);
+  const [lowStockThreshold, setLowStockThreshold] = useState(5);
+
+  useEffect(() => {
+    const saved = Number(window.localStorage.getItem("techware-admin-low-stock-threshold"));
+    if (Number.isInteger(saved) && saved >= 1 && saved <= 100) setLowStockThreshold(saved);
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -953,11 +959,11 @@ export default function SuperAdminDashboard() {
                     </section>
                     <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_4px_20px_rgba(15,35,75,.035)]">
                       <h3 className="font-extrabold text-[#0b1b3f]">
-                        Low stock · 5 or less
+                        Low stock · {lowStockThreshold} or less
                       </h3>
                       <div className="mt-3 space-y-2">
                         {data.products
-                          .filter((p) => p.stock_quantity <= 5)
+                          .filter((p) => p.stock_quantity <= lowStockThreshold)
                           .slice(0, 6)
                           .map((p) => (
                             <div
@@ -972,7 +978,7 @@ export default function SuperAdminDashboard() {
                               </b>
                             </div>
                           ))}
-                        {data.products.filter((p) => p.stock_quantity <= 5)
+                        {data.products.filter((p) => p.stock_quantity <= lowStockThreshold)
                           .length === 0 && (
                           <p className="text-xs text-slate-400">
                             No low stock products.
@@ -1505,14 +1511,25 @@ export default function SuperAdminDashboard() {
                   <p className="mt-1 text-xs text-slate-400">
                     Current marketplace configuration
                   </p>
+                  <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4">
+                    <label htmlFor="low-stock-threshold" className="block text-sm font-bold text-[#0b1b3f]">Low stock alert</label>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">Show marketplace products in the Overview low stock list when their inventory reaches this quantity. Saved in this browser.</p>
+                    <div className="mt-3 flex items-center gap-3">
+                      <input id="low-stock-threshold" type="number" min={1} max={100} value={lowStockThreshold} onChange={(event) => {
+                        const value = Number(event.target.value);
+                        if (Number.isInteger(value) && value >= 1 && value <= 100) {
+                          setLowStockThreshold(value);
+                          window.localStorage.setItem("techware-admin-low-stock-threshold", String(value));
+                        }
+                      }} className="h-10 w-24 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700" />
+                      <span className="text-xs text-slate-500">units or fewer</span>
+                    </div>
+                  </div>
                   <div className="mt-5 divide-y divide-slate-100">
                     {[
                       ["Currency", "NGN · amounts stored in kobo"],
                       ["Payment flow", "WhatsApp chat with the product vendor"],
-                      ["Product source", "Marketplace product catalog"],
                       ["Product approval", "Super admin review required"],
-                      ["Model preview", "Procedural viewer at /dev/models"],
-                      ["GLB pipeline", "Not yet configured"],
                     ].map(([label, value]) => (
                       <div
                         key={label}
@@ -1523,6 +1540,7 @@ export default function SuperAdminDashboard() {
                       </div>
                     ))}
                   </div>
+                  <Link href="/super-admin/profile" className="mt-5 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">Manage admin profile <ArrowUpRight size={14}/></Link>
                 </section>
               )}
 

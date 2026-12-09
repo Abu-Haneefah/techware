@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, { params }: { params: { vendorI
     const { data: vendor, error: vendorError } = await supabase.from('vendors').select('store_name, profile_id').eq('id', params.vendorId).single()
     if (vendorError || !vendor) return NextResponse.json({ error: 'Vendor record was not found.' }, { status: 404 })
     const { data: recipient, error: recipientError } = await supabase.from('profiles').select('full_name, email').eq('id', vendor.profile_id).maybeSingle()
-    if (vendorError || recipientError || !vendor || !recipient?.email) {
+    if (recipientError || !recipient?.email) {
       return NextResponse.json({ error: 'Could not find the vendor email address.' }, { status: 404 })
     }
 
@@ -37,12 +37,15 @@ export async function POST(request: NextRequest, { params }: { params: { vendorI
     const status = body.status as VendorStatus
     const name = recipient.full_name || vendor.store_name
     const subject = status === 'approved'
-      ? 'Your Techware vendor account is approved'
+      ? 'Welcome to Techware — your vendor store is approved'
       : status === 'rejected' ? 'An update about your Techware vendor application' : 'Your Techware vendor account has been suspended'
     const message = status === 'approved'
-      ? `Your store, ${vendor.store_name}, has been approved. Sign in to your vendor dashboard to start adding products for review.`
+      ? `Welcome to Techware! Your store, ${vendor.store_name}, has been approved and is ready to set up. Sign in to your vendor dashboard to add products, manage inventory, and personalize your storefront. New products will be reviewed by Techware before they appear in the marketplace.`
       : `${vendor.store_name} has been ${status}. Techware’s note: ${body.reason?.trim() || 'Please contact Techware support for more information.'}`
-    const htmlContent = `<div style="font-family:Arial,sans-serif;color:#17243d;line-height:1.6"><h2 style="color:#0b1b3f">${escapeHtml(subject)}</h2><p>Hello ${escapeHtml(name)},</p><p>${escapeHtml(message)}</p><p><a href="${escapeHtml(process.env.NEXT_PUBLIC_SITE_URL || 'https://techware-zeta.vercel.app')}/vendor/login" style="display:inline-block;padding:12px 18px;background:#1d4ed8;color:white;border-radius:8px;text-decoration:none;font-weight:bold">Open vendor dashboard</a></p><p>Techware</p></div>`
+    const dashboardUrl = `${process.env.NEXT_PUBLIC_SITE_URL || 'https://techware-zeta.vercel.app'}/vendor/login`
+    const htmlContent = status === 'approved'
+      ? `<div style="font-family:Arial,sans-serif;color:#17243d;line-height:1.65;max-width:600px;margin:0 auto"><div style="padding:24px 28px;background:#0b1b3f;border-radius:14px 14px 0 0"><p style="margin:0;color:#bfdbfe;font-size:12px;font-weight:bold;letter-spacing:1px">TECHWARE VENDOR NETWORK</p><h1 style="margin:10px 0 0;color:#fff;font-size:24px">Welcome to Techware!</h1></div><div style="padding:26px 28px;border:1px solid #e2e8f0;border-top:0;border-radius:0 0 14px 14px"><p>Hello ${escapeHtml(name)},</p><p>Great news: <strong>${escapeHtml(vendor.store_name)}</strong> has been approved. Your vendor dashboard is ready.</p><p>From your dashboard, you can:</p><ul><li>Add products and submit them for Techware review</li><li>Update your live product prices and images</li><li>Manage stock and personalize your storefront</li></ul><p>Once a product is approved, it will be visible to marketplace customers. Orders will reach you through the WhatsApp number on your store.</p><p style="margin:26px 0"><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;padding:13px 20px;background:#1d4ed8;color:white;border-radius:8px;text-decoration:none;font-weight:bold">Open your vendor dashboard</a></p><p style="color:#64748b;font-size:13px">We’re glad to have you with us.<br/>The Techware team</p></div></div>`
+      : `<div style="font-family:Arial,sans-serif;color:#17243d;line-height:1.6"><h2 style="color:#0b1b3f">${escapeHtml(subject)}</h2><p>Hello ${escapeHtml(name)},</p><p>${escapeHtml(message)}</p><p><a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;padding:12px 18px;background:#1d4ed8;color:white;border-radius:8px;text-decoration:none;font-weight:bold">Open vendor dashboard</a></p><p>Techware</p></div>`
     const mailResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
@@ -51,7 +54,9 @@ export async function POST(request: NextRequest, { params }: { params: { vendorI
         to: [{ email: recipient.email, name }],
         subject,
         htmlContent,
-        textContent: `Hello ${name},\n\n${message}\n\nSign in at ${process.env.NEXT_PUBLIC_SITE_URL || 'https://techware-zeta.vercel.app'}/vendor/login\n\nTechware`,
+        textContent: status === 'approved'
+          ? `Hello ${name},\n\nWelcome to Techware! Your store, ${vendor.store_name}, has been approved and your vendor dashboard is ready.\n\nFrom your dashboard you can add products for review, manage inventory, and personalize your storefront. Once a product is approved, it will be visible in the marketplace. Orders will reach you through the WhatsApp number on your store.\n\nOpen your vendor dashboard: ${dashboardUrl}\n\nWe’re glad to have you with us.\nThe Techware team`
+          : `Hello ${name},\n\n${message}\n\nSign in at ${dashboardUrl}\n\nTechware`,
       }),
     })
     if (!mailResponse.ok) {
