@@ -26,6 +26,7 @@ const productSchema = z.object({
   condition: z.enum(['new', 'open_box', 'refurbished', 'custom']),
   custom_condition: z.string().max(80, 'Condition must be 80 characters or less'),
   warranty_info: z.string().max(300, 'Warranty note must be 300 characters or less'),
+  pss_available: z.boolean(),
   description: z.string().max(10000, 'Description is too long'),
 }).superRefine((values, context) => {
   if (values.condition === 'custom' && values.custom_condition.trim().length < 2) {
@@ -77,7 +78,7 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
   const [uploadProgress, setUploadProgress] = useState(0)
   const { register, control, setValue, handleSubmit, formState: { errors, isSubmitting } } = useForm<ProductValues>({
     resolver: zodResolver(productSchema),
-    defaultValues: { title: '', slug: '', brand_id: '', category_id: '', price: '', compare_at_price: '', stock_quantity: '0', condition: 'new', custom_condition: '', warranty_info: '', description: '' },
+    defaultValues: { title: '', slug: '', brand_id: '', category_id: '', price: '', compare_at_price: '', stock_quantity: '0', condition: 'new', custom_condition: '', warranty_info: '', pss_available: false, description: '' },
   })
   const categoryId = useWatch({ control, name: 'category_id' })
   const condition = useWatch({ control, name: 'condition' })
@@ -198,6 +199,7 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
         condition: values.condition,
         custom_condition: values.condition === 'custom' ? values.custom_condition.trim() : null,
         warranty_info: values.warranty_info.trim() || null,
+        pss_available: values.pss_available,
         description: values.description.trim(),
         specifications: Object.fromEntries(specEntries.map(({ key, value }) => [key, value])),
         status: mode === 'vendor' && publish ? 'pending' : 'draft',
@@ -287,6 +289,7 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
             <label className="text-xs font-bold text-slate-600">Stock quantity *<input {...register('stock_quantity')} type="number" min="0" step="1" className={fieldClass} />{errors.stock_quantity && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.stock_quantity.message}</span>}</label>
             <label className="text-xs font-bold text-slate-600">Condition *<div className="mt-1.5"><Controller control={control} name="condition" render={({ field }) => <CustomSelect ariaLabel="Product condition" value={field.value} onValueChange={(value) => { field.onChange(value); if (value !== 'custom') setValue('custom_condition', '') }} triggerClassName="h-11" options={[{ value: 'new', label: 'New' }, { value: 'open_box', label: 'Open box' }, { value: 'refurbished', label: 'Refurbished' }, { value: 'custom', label: 'Custom condition…' }]} />}/></div>{condition === 'custom' && <><input {...register('custom_condition')} maxLength={80} placeholder="Describe this condition, e.g. Like new" className={fieldClass}/>{errors.custom_condition && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.custom_condition.message}</span>}</>}</label>
             <label className="text-xs font-bold text-slate-600 sm:col-span-2">Warranty note<input {...register('warranty_info')} maxLength={300} placeholder="e.g. 12-month vendor warranty" className={fieldClass} />{errors.warranty_info && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.warranty_info.message}</span>}</label>
+            <label className="sm:col-span-2 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700"><input {...register('pss_available')} type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-700"/><span><span className="block font-bold text-slate-800">PSS (Pay Small Small) installments available</span><span className="mt-1 block leading-5 text-slate-500">Customers can pay in installments for this product. One-time payment remains available.</span></span></label>
             <label className="text-xs font-bold text-slate-600 sm:col-span-2">Description<textarea {...register('description')} rows={6} maxLength={10000} placeholder="Describe the product, its condition, and what is included." className={textAreaClass} />{errors.description && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.description.message}</span>}</label>
           </div>
         </div>

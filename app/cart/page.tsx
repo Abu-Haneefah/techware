@@ -97,7 +97,7 @@ export default function CartPage() {
       ].filter(Boolean)
       const preparedOrders = Array.from(groups.entries()).map(([vendorId, vendor]) => {
         const message = [
-          `Hi ${vendor.name}, I would like to order from Techware:`,
+          `Hi ${vendor.name}, I would like to order the following items:`,
           ...vendor.lines,
           `Items subtotal: ${formatPrice(vendor.total)}`,
           ...customerLines,

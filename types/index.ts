@@ -49,6 +49,7 @@ export interface Product {
   condition: ProductCondition
   custom_condition?: string | null
   warranty_info: string | null
+  pss_available: boolean
   status: ProductStatus
   model_3d_path: string | null
   average_rating: number | null

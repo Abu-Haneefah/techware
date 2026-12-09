@@ -7,6 +7,7 @@ export interface LiveProduct extends ProductCardData {
   images: string[]
   category: string
   warranty_info: string
+  pss_available: boolean
   video_url?: string | null
   stock_quantity: number
   vendorId?: string | null
@@ -76,6 +77,7 @@ function mapDbProduct(row: Record<string, unknown>): LiveProduct {
     description: String(row.description || ''),
     specifications: specsObj,
     warranty_info: String(row.warranty_info || 'Warranty information not provided.'),
+    pss_available: row.pss_available === true,
     video_url: row.video_url ? String(row.video_url) : null,
   }
 }
@@ -105,6 +107,7 @@ export function getLiveProducts(): Promise<LiveProduct[]> {
         condition,
         custom_condition,
         warranty_info,
+        pss_available,
         video_url,
         average_rating,
         review_count,
@@ -147,6 +150,7 @@ export async function getLiveProductBySlug(slug: string): Promise<LiveProduct | 
         condition,
         custom_condition,
         warranty_info,
+        pss_available,
         video_url,
         average_rating,
         review_count,

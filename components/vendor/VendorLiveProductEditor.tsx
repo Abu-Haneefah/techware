@@ -18,10 +18,11 @@ const liveProductSchema = z.object({
   compareAtPrice: z.number().min(0, 'Compare price cannot be negative.').nullable(),
   stock: z.number().int().min(0, 'Stock cannot be negative.'),
   warranty: z.string().max(300, 'Keep the warranty note under 300 characters.'),
+  pssAvailable: z.boolean(),
   description: z.string().max(10000, 'Description is too long.'),
 })
 type LiveProductValues = z.infer<typeof liveProductSchema>
-type ExistingProduct = { id: string; title: string; price: number; compare_at_price: number | null; stock_quantity: number; warranty_info: string | null; description: string | null }
+type ExistingProduct = { id: string; title: string; price: number; compare_at_price: number | null; stock_quantity: number; warranty_info: string | null; pss_available: boolean; description: string | null }
 const fieldClass = 'mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-50'
 const maxImageSize = 5 * 1024 * 1024
 const allowedImageTypes = ['image/jpeg', 'image/png', 'image/webp']
@@ -41,6 +42,7 @@ export default function VendorLiveProductEditor({ product, imageCount, brandColo
       compareAtPrice: product.compare_at_price === null ? null : product.compare_at_price / 100,
       stock: product.stock_quantity,
       warranty: product.warranty_info || '',
+      pssAvailable: product.pss_available,
       description: product.description || '',
     },
   })
@@ -70,6 +72,7 @@ export default function VendorLiveProductEditor({ product, imageCount, brandColo
         compare_at_price: values.compareAtPrice === null ? null : Math.round(values.compareAtPrice * 100),
         stock_quantity: values.stock,
         warranty_info: values.warranty.trim() || null,
+        pss_available: values.pssAvailable,
         description: values.description.trim(),
         updated_at: new Date().toISOString(),
       }).eq('id', product.id).eq('status', 'approved').select('id').maybeSingle()
@@ -113,6 +116,7 @@ export default function VendorLiveProductEditor({ product, imageCount, brandColo
       <label className="block text-xs font-semibold text-slate-700">Product name<input {...register('title')} maxLength={140} className={fieldClass}/>{errors.title && <span className="mt-1 block text-[11px] text-rose-600">{errors.title.message}</span>}</label>
       <div className="grid grid-cols-2 gap-3"><label className="text-xs font-semibold text-slate-700">Price (NGN)<input {...register('price', { valueAsNumber: true })} type="number" min="0.01" step="0.01" className={fieldClass}/>{errors.price && <span className="mt-1 block text-[11px] text-rose-600">{errors.price.message}</span>}</label><label className="text-xs font-semibold text-slate-700">Compare price<input {...register('compareAtPrice', { setValueAs: (value: string) => value === '' ? null : Number(value) })} type="number" min="0" step="0.01" className={fieldClass}/>{errors.compareAtPrice && <span className="mt-1 block text-[11px] text-rose-600">{errors.compareAtPrice.message}</span>}</label></div>
       <div className="grid grid-cols-2 gap-3"><label className="text-xs font-semibold text-slate-700">Available stock<input {...register('stock', { valueAsNumber: true })} type="number" min="0" step="1" className={fieldClass}/>{errors.stock && <span className="mt-1 block text-[11px] text-rose-600">{errors.stock.message}</span>}</label><label className="text-xs font-semibold text-slate-700">Warranty<input {...register('warranty')} maxLength={300} className={fieldClass}/>{errors.warranty && <span className="mt-1 block text-[11px] text-rose-600">{errors.warranty.message}</span>}</label></div>
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700"><input {...register('pssAvailable')} type="checkbox" className="mt-0.5 h-4 w-4" style={{ accentColor: brandColor }}/><span><span className="block font-bold">PSS (Pay Small Small) installments available</span><span className="mt-1 block leading-5 text-slate-500">One-time payment remains available.</span></span></label>
       <label className="block text-xs font-semibold text-slate-700">Description<textarea {...register('description')} rows={4} maxLength={10000} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-50"/>{errors.description && <span className="mt-1 block text-[11px] text-rose-600">{errors.description.message}</span>}</label>
       <div><label htmlFor={`add-images-${product.id}`} className="mb-1.5 block text-xs font-semibold text-slate-700">Add product images</label><label htmlFor={`add-images-${product.id}`} className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 text-center text-xs font-semibold text-slate-600 hover:bg-blue-50"><ImagePlus size={16} style={{ color: brandColor }}/>Choose JPG, PNG or WebP files (up to 5 MB each)</label><input id={`add-images-${product.id}`} type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(event) => { addImages(event.target.files); event.currentTarget.value = '' }} className="sr-only"/>{imageError && <p role="alert" className="mt-1 text-[11px] text-rose-600">{imageError}</p>}{images.length > 0 && <div className="mt-2 space-y-1">{images.map((image, index) => <div key={`${image.name}-${image.lastModified}`} className="flex items-center gap-2 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] text-slate-700"><span className="min-w-0 flex-1 truncate">{image.name}</span><button type="button" onClick={() => setImages((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove ${image.name}`}><X size={14}/></button></div>)}</div>}</div>
       <button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold text-white disabled:opacity-50" style={{ backgroundColor: brandColor }}><Save size={15}/>{saving ? 'Saving…' : 'Save live product'}</button>

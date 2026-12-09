@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   condition         TEXT NOT NULL DEFAULT 'new' CHECK (condition IN ('new', 'open_box', 'refurbished', 'custom')),
   custom_condition  TEXT,
   warranty_info     TEXT,
+  pss_available     BOOLEAN NOT NULL DEFAULT false,
   status            public.product_status NOT NULL DEFAULT 'draft',
   rejection_reason  TEXT,
   model_3d_path     TEXT,
