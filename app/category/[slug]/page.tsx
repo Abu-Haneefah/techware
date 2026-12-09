@@ -1,70 +1,41 @@
 'use client'
 
+import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Package } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
-import { ALL_PRODUCTS } from '@/lib/mock-data'
+import { getLiveCategories, getLiveProducts } from '@/lib/supabase-service'
+import type { LiveProduct } from '@/lib/supabase-service'
 
-const CATEGORY_META: Record<string, { title: string; description: string; emoji: string }> = {
-  laptops: { title: 'Laptops', description: 'Genuine Dell, HP, Lenovo and Acer laptops for work, study and business.', emoji: '💻' },
-  keyboards: { title: 'Keyboards', description: 'Mechanical and membrane keyboards for every budget.', emoji: '⌨️' },
-  mice: { title: 'Mice', description: 'Wired and wireless mice for productivity and gaming.', emoji: '🖱️' },
-  chargers: { title: 'Chargers', description: 'Fast chargers and power adapters for all your devices.', emoji: '🔌' },
-  'phone-cases': { title: 'Phone Cases', description: 'Protective cases for all major smartphone brands.', emoji: '📱' },
-  earbuds: { title: 'Earbuds', description: 'True wireless and wired earbuds with great sound.', emoji: '🎧' },
-}
+type Category = { id: string; name: string; slug: string; description?: string | null }
 
 export default function CategoryPage() {
   const params = useParams()
-  const slug = params.slug as string
-  const meta = CATEGORY_META[slug] ?? { title: slug, description: '', emoji: '📦' }
+  const slug = String(params.slug || '')
+  const [categories, setCategories] = useState<Category[]>([])
+  const [products, setProducts] = useState<LiveProduct[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const products = ALL_PRODUCTS.filter((p) => p.category === slug)
+  useEffect(() => {
+    let active = true
+    void Promise.all([getLiveCategories(), getLiveProducts()]).then(([liveCategories, liveProducts]) => {
+      if (!active) return
+      setCategories(liveCategories)
+      setProducts(liveProducts)
+      setLoading(false)
+    })
+    return () => { active = false }
+  }, [])
 
-  return (
-    <div className="min-h-screen bg-tw-grey">
-      {/* Breadcrumb */}
-      <div className="bg-white border-b border-gray-100">
-        <div className="container-max mx-auto px-4 md:px-6 lg:px-8 py-3">
-          <nav className="flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/" className="hover:text-tw-blue transition-colors">Home</Link>
-            <ChevronRight size={14} />
-            <Link href="/products" className="hover:text-tw-blue transition-colors">Products</Link>
-            <ChevronRight size={14} />
-            <span className="text-tw-navy font-medium">{meta.title}</span>
-          </nav>
-        </div>
-      </div>
+  const category = categories.find((item) => item.slug === slug)
+  const matchingProducts = useMemo(() => products.filter((product) => product.category === slug), [products, slug])
 
-      {/* Category hero */}
-      <div className="bg-gradient-to-r from-tw-navy to-tw-blue py-10 md:py-14">
-        <div className="container-max mx-auto px-4 md:px-6 lg:px-8 text-center">
-          <div className="text-5xl md:text-6xl mb-4">{meta.emoji}</div>
-          <h1 className="text-3xl md:text-4xl font-black text-white mb-3">{meta.title}</h1>
-          <p className="text-white/70 text-base md:text-lg max-w-lg mx-auto">{meta.description}</p>
-          <div className="mt-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 text-white text-sm">
-            {products.length} products available
-          </div>
-        </div>
-      </div>
-
-      <div className="container-max mx-auto px-4 md:px-6 lg:px-8 py-10">
-        {products.length === 0 ? (
-          <div className="bg-white rounded-2xl p-16 text-center shadow-card">
-            <div className="text-5xl mb-4">🔍</div>
-            <h2 className="text-lg font-bold text-tw-navy mb-2">No products in this category yet</h2>
-            <p className="text-gray-500 text-sm mb-4">Check back soon or browse all products.</p>
-            <Link href="/products" className="btn-primary inline-flex">View All Products</Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-5">
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
-      </div>
+  return <div className="min-h-screen bg-tw-grey">
+    <div className="border-b border-gray-100 bg-white"><div className="container-max px-4 py-3 md:px-6 lg:px-8"><nav className="flex items-center gap-2 text-sm text-gray-500"><Link href="/" className="hover:text-tw-blue">Home</Link><ChevronRight size={14}/><Link href="/products" className="hover:text-tw-blue">Products</Link><ChevronRight size={14}/><span className="font-medium text-tw-navy">{category?.name || 'Category'}</span></nav></div></div>
+    <div className="bg-gradient-to-r from-tw-navy to-tw-blue py-8 sm:py-12"><div className="container-max px-4 text-center md:px-6 lg:px-8"><Package size={36} className="mx-auto mb-3 text-white/80"/><h1 className="mb-2 text-2xl font-black text-white sm:text-4xl">{category?.name || 'Category'}</h1>{category?.description && <p className="mx-auto max-w-lg text-sm text-white/70 sm:text-base">{category.description}</p>}<div className="mt-4 inline-flex rounded-full bg-white/10 px-4 py-1.5 text-sm text-white">{loading ? 'Loading products…' : `${matchingProducts.length} products available`}</div></div></div>
+    <div className="container-max px-4 py-8 md:px-6 md:py-10 lg:px-8">
+      {!loading && !category ? <div className="rounded-2xl bg-white p-8 text-center shadow-card"><h2 className="font-bold text-tw-navy">Category not found</h2><Link href="/categories" className="mt-3 inline-flex text-sm font-semibold text-tw-blue">Browse categories</Link></div> : loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-gray-500">Loading products…</div> : matchingProducts.length === 0 ? <div className="rounded-2xl bg-white p-10 text-center shadow-card sm:p-16"><h2 className="mb-2 text-lg font-bold text-tw-navy">No products in this category yet</h2><p className="mb-4 text-sm text-gray-500">Browse the products currently available in our marketplace.</p><Link href="/products" className="btn-primary inline-flex h-10 px-4 py-2 text-sm">View all products</Link></div> : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">{matchingProducts.map((product) => <ProductCard key={product.id} product={product}/>)}</div>}
     </div>
-  )
+  </div>
 }

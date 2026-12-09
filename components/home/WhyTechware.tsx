@@ -20,7 +20,7 @@ const WHY_ITEMS = [
   {
     icon: Truck,
     title: 'Fast Delivery Nationwide',
-    description: 'We deliver across all 36 states in Nigeria. Same-day delivery available in Lagos and Abuja.',
+    description: 'Delivery options and timing depend on your location and vendor. Confirm the details before payment.',
     color: 'text-purple-600',
     bg: 'bg-purple-50',
     border: 'border-purple-100',
@@ -35,8 +35,8 @@ const WHY_ITEMS = [
   },
   {
     icon: Users,
-    title: 'Trusted by Thousands',
-    description: 'Join over 10,000 happy customers who have found their perfect tech on Techware.',
+    title: 'A growing marketplace',
+    description: 'Shop Techware products and listings from approved marketplace vendors in one place.',
     color: 'text-cyan-600',
     bg: 'bg-cyan-50',
     border: 'border-cyan-100',
@@ -67,13 +67,6 @@ const WHY_ITEMS = [
   },
 ]
 
-const STATS = [
-  { value: '10,000+', label: 'Happy Customers' },
-  { value: '500+', label: 'Products Listed' },
-  { value: '50+', label: 'Trusted Vendors' },
-  { value: '4.8★', label: 'Average Rating' },
-]
-
 export default function WhyTechware() {
   return (
     <section className="section-padding bg-white" aria-label="Why choose Techware">
@@ -84,16 +77,6 @@ export default function WhyTechware() {
           <p className="section-subtitle max-w-xl mx-auto">
             We built Techware to solve the trust problem in Nigerian tech shopping. Here&apos;s our promise.
           </p>
-        </div>
-
-        {/* Stats row */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-14">
-          {STATS.map(({ value, label }) => (
-            <div key={label} className="text-center p-6 rounded-2xl bg-gradient-to-br from-tw-blue/5 to-tw-navy/5 border border-blue-50">
-              <div className="text-3xl md:text-4xl font-black text-tw-blue mb-1">{value}</div>
-              <div className="text-sm text-gray-500 font-medium">{label}</div>
-            </div>
-          ))}
         </div>
 
         {/* Features grid */}

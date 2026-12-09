@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react'
+import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { ProductCardData } from '@/components/ui/ProductCard'
 
@@ -42,6 +42,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([])
   const [wishlist, setWishlist] = useState<string[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
+  const wishlistRef = useRef(wishlist)
+  const userIdRef = useRef<string | null>(null)
+  const pendingWishlistRef = useRef(new Set<string>())
+
+  useEffect(() => { wishlistRef.current = wishlist }, [wishlist])
 
   // 1. Initial Load from LocalStorage
   useEffect(() => {
@@ -80,32 +85,46 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     }
   }, [wishlist, isLoaded])
 
-  // 3. Supabase Sync on Auth
+  // 3. Merge guest saves into the signed-in user's database wishlist.
   useEffect(() => {
     const supabase = createClient()
+    let active = true
 
-    async function syncWithSupabase() {
-      try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
-
-        // Sync wishlist
-        const { data: dbWishlist } = await supabase
-          .from('wishlist_items')
-          .select('product_id')
-          .eq('user_id', user.id)
-
-        if (dbWishlist && dbWishlist.length > 0) {
-          const dbIds = dbWishlist.map((w: { product_id: string }) => w.product_id)
-          setWishlist((prev) => Array.from(new Set([...prev, ...dbIds])))
-        }
-      } catch {
-        // Ignore background sync errors
+    async function syncUserWishlist(userId: string) {
+      userIdRef.current = userId
+      const guestIds = wishlistRef.current
+      if (guestIds.length) {
+        await supabase.from('wishlist_items').upsert(
+          guestIds.map((product_id) => ({ user_id: userId, product_id })),
+          { onConflict: 'user_id,product_id', ignoreDuplicates: true },
+        )
+      }
+      const { data, error } = await supabase.from('wishlist_items').select('product_id').eq('user_id', userId)
+      if (active && !error) {
+        const ids = (data || []).map((row: { product_id: string }) => row.product_id)
+        wishlistRef.current = ids
+        setWishlist(ids)
       }
     }
 
-    syncWithSupabase()
-  }, [])
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.user) {
+        const userId = session.user.id
+        window.setTimeout(() => { void syncUserWishlist(userId) }, 0)
+      } else if (event === 'SIGNED_OUT') {
+        userIdRef.current = null
+        wishlistRef.current = []
+        setWishlist([])
+      }
+    })
+    void supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) void syncUserWishlist(data.session.user.id)
+    })
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [isLoaded])
 
   const addToCart = (product: ProductCardData, quantity = 1) => {
     setCart((prev) => {
@@ -160,32 +179,27 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }
 
   const toggleWishlist = (productId: string) => {
-    setWishlist((prev) => {
-      const exists = prev.includes(productId)
-      const next = exists ? prev.filter((id) => id !== productId) : [...prev, productId]
+    if (pendingWishlistRef.current.has(productId)) return
+    const previous = wishlistRef.current
+    const exists = previous.includes(productId)
+    const next = exists ? previous.filter((id) => id !== productId) : [...previous, productId]
+    wishlistRef.current = next
+    setWishlist(next)
 
-      // Background sync to Supabase if authenticated
-      const supabase = createClient()
-      supabase.auth.getUser().then(({ data: { user } }) => {
-        if (user) {
-          if (exists) {
-            supabase
-              .from('wishlist_items')
-              .delete()
-              .eq('user_id', user.id)
-              .eq('product_id', productId)
-              .then(() => {})
-          } else {
-            supabase
-              .from('wishlist_items')
-              .insert({ user_id: user.id, product_id: productId })
-              .then(() => {})
-          }
-        }
-      })
-
-      return next
-    })
+    const userId = userIdRef.current
+    if (!userId) return
+    pendingWishlistRef.current.add(productId)
+    const supabase = createClient()
+    void (async () => {
+      const result = exists
+        ? await supabase.from('wishlist_items').delete().eq('user_id', userId).eq('product_id', productId)
+        : await supabase.from('wishlist_items').upsert({ user_id: userId, product_id: productId }, { onConflict: 'user_id,product_id', ignoreDuplicates: true })
+      pendingWishlistRef.current.delete(productId)
+      if (!result.error || userIdRef.current !== userId) return
+      wishlistRef.current = previous
+      setWishlist(previous)
+      console.error('Could not sync wishlist item:', result.error.message)
+    })()
   }
 
   const isInWishlist = (productId: string) => {

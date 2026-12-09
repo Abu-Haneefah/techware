@@ -3,15 +3,7 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { ArrowRight, ShoppingBag, Zap, Shield, Truck } from 'lucide-react'
-
-const SPEC_PILLS = [
-  { label: 'Core i5 / i7' },
-  { label: '8GB – 16GB RAM' },
-  { label: '256GB – 1TB SSD' },
-  { label: 'Windows 11' },
-]
-
-const LAPTOP_BRANDS = ['DELL', 'HP', 'LENOVO', 'ACER']
+import { getLiveProducts } from '@/lib/supabase-service'
 
 const TRUST_ITEMS = [
   { icon: Shield, label: 'Genuine' },
@@ -21,9 +13,15 @@ const TRUST_ITEMS = [
 
 export default function HeroBanner() {
   const [mounted, setMounted] = useState(false)
+  const [brands, setBrands] = useState<string[]>([])
 
   useEffect(() => {
     setMounted(true)
+    let active = true
+    void getLiveProducts().then((products) => {
+      if (active) setBrands(Array.from(new Set(products.map((product) => product.brand).filter((brand) => brand && brand !== '—'))).slice(0, 4))
+    })
+    return () => { active = false }
   }, [])
 
   return (
@@ -72,17 +70,8 @@ export default function HeroBanner() {
 
             {/* Sub headline */}
             <p className="text-lg md:text-xl text-white/75 max-w-md leading-relaxed">
-              Dell, HP and Lenovo laptops for work, study and business — with genuine warranty and fast delivery across Nigeria.
+              Browse approved products from marketplace vendors for work, study and business.
             </p>
-
-            {/* Spec pills */}
-            <div className="flex flex-wrap gap-2">
-              {SPEC_PILLS.map(({ label }) => (
-                <span key={label} className="spec-pill">
-                  {label}
-                </span>
-              ))}
-            </div>
 
             {/* CTAs */}
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
@@ -97,9 +86,9 @@ export default function HeroBanner() {
             </div>
 
             {/* Brand logos row */}
-            <div className="flex items-center gap-2 pt-2">
-              <span className="text-xs text-white/50 mr-1">Featured brands:</span>
-              {LAPTOP_BRANDS.map((brand) => (
+            {brands.length > 0 && <div className="flex flex-wrap items-center gap-2 pt-2">
+              <span className="mr-1 text-xs text-white/50">Available brands:</span>
+              {brands.map((brand) => (
                 <span
                   key={brand}
                   className="px-3 py-1 rounded-lg bg-white/10 text-white/80 text-xs font-bold tracking-widest border border-white/20"
@@ -107,7 +96,7 @@ export default function HeroBanner() {
                   {brand}
                 </span>
               ))}
-            </div>
+            </div>}
           </div>
 
           {/* Right: Hero image / visual */}
@@ -126,7 +115,7 @@ export default function HeroBanner() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/banner.png"
-                    alt="Laptops available at Techware — Dell, HP, Lenovo, Acer"
+                    alt="Techware marketplace"
                     className="w-full max-w-sm md:max-w-md object-cover animate-float"
                     onError={(e) => {
                       // Fallback to a stylised laptop illustration
@@ -154,11 +143,6 @@ export default function HeroBanner() {
                 ✓ ORIGINAL BRANDS
               </div>
 
-              {/* Floating badge: Stats */}
-              <div className="absolute -top-4 -right-4 bg-white text-tw-navy text-xs font-bold px-4 py-2.5 rounded-2xl shadow-card">
-                <div className="text-tw-blue text-lg font-black leading-none">500+</div>
-                <div className="text-gray-500 text-xs">Products</div>
-              </div>
             </div>
           </div>
         </div>

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
-import { Camera, LoaderCircle, Save } from 'lucide-react'
+import { Camera, Save } from 'lucide-react'
+import MiniSpinner from '@/components/admin/MiniSpinner'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import CustomSelect from '@/components/ui/CustomSelect'
@@ -150,7 +151,7 @@ export default function SuperAdminProfileForm({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
           <span className="rounded-full bg-blue-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-blue-700">Super Admin · Techware</span>
           <button type="submit" disabled={isSubmitting} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#1d4ed8] px-5 text-sm font-bold text-white shadow-lg shadow-blue-900/10 transition hover:bg-blue-800 disabled:opacity-60">
-            {isSubmitting ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}
+            {isSubmitting ? <MiniSpinner size={16} /> : <Save size={16} />}
             {isSubmitting ? 'Saving…' : 'Save changes'}
           </button>
         </div>

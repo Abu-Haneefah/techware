@@ -12,7 +12,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Techware — Nigeria\'s Trusted Laptop & Tech Marketplace',
+    default: 'Techware',
     template: '%s | Techware',
   },
   description:
@@ -35,7 +35,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: '/favicon.ico',
+    apple: '/icons/techware-apple.png',
   },
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'Techware', statusBarStyle: 'default' },
+  applicationName: 'Techware',
 }
 
 export default function RootLayout({

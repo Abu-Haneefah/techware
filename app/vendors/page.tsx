@@ -1,252 +1,43 @@
-"use client";
+/* eslint-disable @next/next/no-img-element */
+'use client'
 
-import { useState } from "react";
-import Link from "next/link";
-import {
-  ShieldCheck,
-  Star,
-  MapPin,
-  ChevronRight,
-  Search,
-  CheckCircle2,
-  ArrowRight,
-  Package,
-  Phone,
-} from "lucide-react";
-import { ALL_VENDORS } from "@/lib/mock-data";
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { ArrowRight, ChevronRight, MapPin, Package, Phone, Search, ShieldCheck, Store } from 'lucide-react'
+import { getLiveProducts, getLiveVendors } from '@/lib/supabase-service'
+import type { LiveVendor } from '@/lib/supabase-service'
 
 export default function VendorsPage() {
-  const [search, setSearch] = useState("");
-  const [selectedState, setSelectedState] = useState("All");
+  const [vendors, setVendors] = useState<LiveVendor[]>([])
+  const [productCounts, setProductCounts] = useState<Record<string, number>>({})
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
 
-  const states = ["All", "Lagos", "Abuja", "Rivers"];
+  useEffect(() => {
+    let active = true
+    void Promise.all([getLiveVendors(), getLiveProducts()]).then(([liveVendors, products]) => {
+      if (!active) return
+      setVendors(liveVendors)
+      setProductCounts(products.reduce<Record<string, number>>((counts, product) => {
+        if (product.vendorId) counts[product.vendorId] = (counts[product.vendorId] || 0) + 1
+        return counts
+      }, {}))
+      setLoading(false)
+    })
+    return () => { active = false }
+  }, [])
 
-  const filteredVendors = ALL_VENDORS.filter((vendor) => {
-    const matchesSearch =
-      vendor.name.toLowerCase().includes(search.toLowerCase()) ||
-      vendor.specialties.some((s) =>
-        s.toLowerCase().includes(search.toLowerCase()),
-      ) ||
-      vendor.location.toLowerCase().includes(search.toLowerCase());
-    const matchesState =
-      selectedState === "All" || vendor.state === selectedState;
-    return matchesSearch && matchesState;
-  });
+  const filtered = useMemo(() => vendors.filter((vendor) => `${vendor.store_name} ${vendor.tagline || ''} ${vendor.description || ''}`.toLowerCase().includes(search.toLowerCase())), [vendors, search])
 
-  return (
-    <div className="min-h-screen bg-tw-grey pb-20">
-      {/* Breadcrumb */}
-      <div className="bg-white border-b border-gray-100">
-        <div className="container-max mx-auto px-4 md:px-6 lg:px-8 py-3">
-          <nav className="flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/" className="hover:text-tw-blue transition-colors">
-              Home
-            </Link>
-            <ChevronRight size={14} />
-            <span className="text-tw-navy font-medium">Verified Vendors</span>
-          </nav>
-        </div>
-      </div>
-
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-br from-tw-navy via-tw-blue to-tw-navy py-14 md:py-18 relative overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-10"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 80%, white 1px, transparent 1px)",
-            backgroundSize: "30px 30px",
-          }}
-        />
-        <div className="container-max mx-auto px-4 md:px-6 lg:px-8 text-center relative z-10">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-tw-green/20 border border-tw-green/30 text-tw-green text-xs font-bold mb-4">
-            <ShieldCheck size={16} /> 100% CAC Verified Tech Merchants
-          </div>
-          <h1 className="text-3xl md:text-5xl font-black text-white mb-3 tracking-tight">
-            Techware Marketplace <span className="text-tw-green">Vendors</span>
-          </h1>
-          <p className="text-white/75 text-sm md:text-base max-w-xl mx-auto mb-8 leading-relaxed">
-            Discover authentic computer stores, direct importers, and certified
-            accessory sellers across Nigeria.
-          </p>
-
-          {/* Search bar */}
-          <div className="max-w-xl mx-auto relative">
-            <Search
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-              size={18}
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search vendor name, laptops, accessories, or location..."
-              className="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-white text-tw-navy placeholder-gray-400 text-sm outline-none shadow-lg focus:ring-2 focus:ring-tw-blue"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="container-max mx-auto px-4 md:px-6 lg:px-8 pt-8">
-        {/* State filters & Count */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
-          <div>
-            <h2 className="text-xl font-bold text-tw-navy">
-              Approved Vendors ({filteredVendors.length})
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Every vendor is vetted by Techware super admins before products
-              are published.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
-            <span className="text-xs text-gray-400 font-medium mr-1">
-              Filter:
-            </span>
-            {states.map((st) => (
-              <button
-                key={st}
-                onClick={() => setSelectedState(st)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                  selectedState === st
-                    ? "bg-tw-navy text-white shadow-sm"
-                    : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
-                }`}
-              >
-                {st === "All" ? "All States" : st}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Vendors Grid */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-          {filteredVendors.map((vendor) => (
-            <div
-              key={vendor.id}
-              className="bg-white rounded-3xl p-6 shadow-card hover:shadow-card-hover transition-all duration-300 border border-gray-100 flex flex-col justify-between group"
-            >
-              <div>
-                {/* Header */}
-                <div className="flex items-start justify-between gap-3 mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-13 h-13 rounded-2xl bg-tw-navy flex items-center justify-center p-3 relative flex-shrink-0 shadow-sm group-hover:scale-105 transition-transform">
-                      <span className="text-white font-black text-xl">T</span>
-                      <span className="w-2.5 h-2.5 rounded-full bg-tw-green absolute top-2 right-2 border-2 border-tw-navy" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h3 className="font-bold text-tw-navy text-base group-hover:text-tw-blue transition-colors">
-                          {vendor.name}
-                        </h3>
-                        {vendor.is_official && (
-                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-tw-blue text-[10px] font-bold border border-blue-200">
-                            Flagship
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 text-xs text-gray-500 mt-0.5">
-                        <MapPin size={13} className="text-gray-400" />
-                        <span>
-                          {vendor.location}, {vendor.state}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Rating & Stats */}
-                <div className="flex items-center gap-3 py-2 px-3 rounded-xl bg-tw-grey mb-4 text-xs">
-                  <div className="flex items-center gap-1 font-bold text-tw-navy">
-                    <Star size={14} className="text-amber-400 fill-amber-400" />
-                    <span>{vendor.rating}</span>
-                    <span className="text-gray-400 font-normal">
-                      ({vendor.review_count})
-                    </span>
-                  </div>
-                  <span className="text-gray-300">|</span>
-                  <div className="flex items-center gap-1 text-gray-600">
-                    <Package size={13} className="text-tw-blue" />
-                    <span>{vendor.total_products} Products</span>
-                  </div>
-                  <span className="text-gray-300">|</span>
-                  <span className="text-tw-green font-semibold flex items-center gap-1">
-                    <CheckCircle2 size={12} /> Verified
-                  </span>
-                </div>
-
-                {/* Description */}
-                <p className="text-xs text-gray-600 line-clamp-2 mb-4 leading-relaxed">
-                  {vendor.description}
-                </p>
-
-                {/* Specialties / Tags */}
-                <div className="flex flex-wrap gap-1.5 mb-5">
-                  {vendor.specialties.map((spec) => (
-                    <span
-                      key={spec}
-                      className="text-[11px] px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-100 text-gray-600"
-                    >
-                      {spec}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
-                <Link
-                  href={`/vendors/${vendor.slug}`}
-                  className="btn-primary py-2 px-4 text-xs flex-1 text-center justify-center inline-flex items-center gap-1.5"
-                >
-                  Visit Storefront <ArrowRight size={14} />
-                </Link>
-                <a
-                  href={`https://wa.me/2349069115484?text=Hi%20${encodeURIComponent(vendor.name)}%2C%20I%20found%20you%20on%20Techware`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-9 h-9 rounded-xl bg-tw-green/10 hover:bg-tw-green/20 text-tw-green flex items-center justify-center transition-colors flex-shrink-0"
-                  title="Contact on WhatsApp"
-                >
-                  <Phone size={15} />
-                </a>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Join as Vendor Banner */}
-        <div className="rounded-3xl bg-gradient-to-r from-tw-blue via-tw-navy to-tw-blue p-8 md:p-12 text-white relative overflow-hidden shadow-card">
-          <div className="relative z-10 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold mb-3">
-              Grow With Techware
-            </span>
-            <h2 className="text-2xl md:text-3xl font-black mb-3">
-              Want to see your tech business listed here?
-            </h2>
-            <p className="text-white/80 text-sm leading-relaxed mb-6">
-              Join Techware as an approved vendor. Upload laptops and
-              accessories with 3D product views, manage orders with ease, and
-              reach tech buyers nationwide.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <Link
-                href="/vendor/register/apply"
-                className="btn-green text-sm px-6 py-3"
-              >
-                Apply for Vendor Storefront <ArrowRight size={16} />
-              </Link>
-              <Link
-                href="/vendor/register"
-                className="btn-outline-white text-sm px-6 py-3"
-              >
-                Learn About Programme
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
+  return <div className="min-h-screen bg-tw-grey pb-12 sm:pb-20">
+    <div className="border-b border-gray-100 bg-white"><div className="container-max px-4 py-3 md:px-6 lg:px-8"><nav className="flex items-center gap-2 text-sm text-gray-500"><Link href="/" className="hover:text-tw-blue">Home</Link><ChevronRight size={14}/><span className="font-medium text-tw-navy">Vendors</span></nav></div></div>
+    <div className="relative overflow-hidden bg-gradient-to-br from-tw-navy via-tw-blue to-tw-navy py-10 sm:py-14"><div className="container-max relative z-10 px-4 text-center md:px-6 lg:px-8"><div className="mb-4 inline-flex items-center gap-2 rounded-full border border-tw-green/30 bg-tw-green/20 px-3 py-1.5 text-[11px] font-bold text-tw-green sm:px-4 sm:text-xs"><ShieldCheck size={15}/> Approved marketplace vendors</div><h1 className="mb-3 text-2xl font-black tracking-tight text-white sm:text-4xl">Techware <span className="text-tw-green">Vendors</span></h1><p className="mx-auto mb-6 max-w-xl text-xs leading-relaxed text-white/75 sm:mb-8 sm:text-sm">Browse approved vendor storefronts and their live product listings.</p><div className="relative mx-auto max-w-xl"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 sm:left-4" size={17}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search vendor storefronts…" className="h-11 w-full rounded-xl bg-white pl-10 pr-3 text-xs text-tw-navy outline-none shadow-lg focus:ring-2 focus:ring-tw-blue sm:h-12 sm:rounded-2xl sm:pl-11 sm:pr-4 sm:text-sm"/></div></div></div>
+    <div className="container-max px-4 pt-7 md:px-6 lg:px-8 sm:pt-8"><div className="mb-5"><h2 className="text-lg font-bold text-tw-navy sm:text-xl">Approved Vendors ({loading ? '…' : filtered.length})</h2><p className="mt-1 text-[11px] text-gray-500 sm:text-xs">Storefront details and counts are loaded from the live catalog.</p></div>
+      {loading ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-gray-500">Loading vendors…</div> : filtered.length === 0 ? <div className="rounded-2xl bg-white p-10 text-center text-sm text-gray-500">No approved vendors match this search.</div> : <div className="mb-10 grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">{filtered.map((vendor) => {
+        const phone = (vendor.whatsapp_phone || '').replace(/\D/g, '')
+        return <article key={vendor.id} className="flex flex-col justify-between rounded-2xl border border-gray-100 bg-white p-4 shadow-card sm:rounded-3xl sm:p-6"><div><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-blue-50 text-tw-blue sm:h-12 sm:w-12">{vendor.logo_url ? <img src={vendor.logo_url} alt="" className="h-full w-full object-cover"/> : <Store size={20}/>}</span><div className="min-w-0"><h3 className="truncate text-sm font-bold text-tw-navy sm:text-base">{vendor.store_name}</h3><p className="mt-0.5 flex items-center gap-1 text-[10px] text-gray-400 sm:text-xs"><MapPin size={12}/> Techware marketplace</p></div></div><p className="mt-3 line-clamp-2 text-xs leading-relaxed text-gray-600">{vendor.tagline || vendor.description || 'Approved Techware vendor storefront.'}</p><div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-tw-grey px-2.5 py-1.5 text-[10px] text-gray-600 sm:text-xs"><Package size={13} className="text-tw-blue"/>{productCounts[vendor.id] || 0} live products</div></div><div className="mt-4 flex items-center gap-2 border-t border-gray-100 pt-3"><Link href={`/vendors/${vendor.slug}`} className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-tw-blue px-3 text-[11px] font-bold text-white transition hover:bg-tw-blue-dark sm:h-10 sm:text-xs">View storefront <ArrowRight size={13}/></Link>{phone && <a href={`https://wa.me/${phone}?text=${encodeURIComponent(`Hi ${vendor.store_name}, I found your store on Techware`)}`} target="_blank" rel="noopener noreferrer" aria-label={`Contact ${vendor.store_name} on WhatsApp`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700 sm:h-10 sm:w-10"><Phone size={15}/></a>}</div></article>
+      })}</div>}
+      <div className="rounded-2xl bg-gradient-to-r from-tw-blue to-tw-navy p-5 text-white sm:rounded-3xl sm:p-10"><h2 className="text-lg font-black sm:text-2xl">Want to sell on Techware?</h2><p className="mt-2 max-w-xl text-xs text-white/75 sm:text-sm">Apply to join the marketplace and manage your product listings through your vendor account.</p><Link href="/vendor/register/apply" className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-xs font-bold text-tw-navy sm:text-sm">Apply as a vendor <ArrowRight size={15}/></Link></div>
     </div>
-  );
+  </div>
 }

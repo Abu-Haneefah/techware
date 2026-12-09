@@ -1,17 +1,30 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, Heart, ShoppingBag, Trash2, Check } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
-import { ALL_PRODUCTS } from '@/lib/mock-data'
+import { getLiveProducts } from '@/lib/supabase-service'
+import type { LiveProduct } from '@/lib/supabase-service'
 import { useShop } from '@/context/ShopContext'
 
 export default function WishlistPage() {
   const { wishlist: wishlistIds, toggleWishlist, addToCart } = useShop()
+  const [products, setProducts] = useState<LiveProduct[]>([])
+  const [loading, setLoading] = useState(true)
   const [addedAll, setAddedAll] = useState(false)
 
-  const wishlistItems = ALL_PRODUCTS.filter((p) => wishlistIds.includes(p.id))
+  useEffect(() => {
+    let active = true
+    void getLiveProducts().then((data) => {
+      if (!active) return
+      setProducts(data)
+      setLoading(false)
+    })
+    return () => { active = false }
+  }, [])
+
+  const wishlistItems = useMemo(() => products.filter((product) => wishlistIds.includes(product.id)), [products, wishlistIds])
 
   const handleAddAll = () => {
     wishlistItems.forEach((p) => addToCart(p))
@@ -39,9 +52,9 @@ export default function WishlistPage() {
           <span className="text-base font-normal text-gray-400">({wishlistItems.length} items)</span>
         </h1>
 
-        {wishlistItems.length === 0 ? (
-          <div className="bg-white rounded-2xl p-16 text-center shadow-card">
-            <Heart size={56} className="text-gray-200 mx-auto mb-4" />
+        {loading ? <div className="rounded-2xl bg-white p-12 text-center text-sm text-gray-500">Loading your saved products…</div> : wishlistItems.length === 0 ? (
+          <div className="rounded-2xl bg-white p-8 text-center shadow-card sm:p-16">
+            <Heart size={42} className="mx-auto mb-4 text-gray-200 sm:h-14 sm:w-14" />
             <h2 className="text-lg font-bold text-tw-navy mb-2">Your wishlist is empty</h2>
             <p className="text-gray-500 text-sm mb-6">Save products you love by clicking the heart icon.</p>
             <Link href="/products" className="btn-primary inline-flex">Browse Products</Link>

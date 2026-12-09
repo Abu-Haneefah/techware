@@ -99,7 +99,7 @@ export default function NewsletterStrip() {
 
           {/* Badges */}
           <div className="flex items-center justify-center gap-4 pt-2 flex-wrap">
-            {['10,000+ subscribers', 'Weekly deals', 'No spam'].map((item) => (
+            {['Weekly deals', 'No spam'].map((item) => (
               <span key={item} className="flex items-center gap-1.5 text-xs text-white/60">
                 <span className="w-1.5 h-1.5 rounded-full bg-tw-green inline-block" />
                 {item}

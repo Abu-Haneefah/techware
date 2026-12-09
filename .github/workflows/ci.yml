@@ -16,7 +16,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -29,4 +29,9 @@ jobs:
         run: npm run lint
 
       - name: Build
+        env:
+          # These placeholders let Next.js prerender pages in CI without project
+          # credentials. They are never used by the deployed application.
+          NEXT_PUBLIC_SUPABASE_URL: https://build-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-placeholder-anon-key
         run: npm run build

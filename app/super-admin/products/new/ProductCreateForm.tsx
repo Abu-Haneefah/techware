@@ -11,6 +11,9 @@ import CustomSelect, { type CustomSelectOption } from '@/components/ui/CustomSel
 import AdminToast from '@/components/admin/AdminToast'
 import { useAdminToast } from '@/components/admin/useAdminToast'
 import { createClient } from '@/lib/supabase/client'
+import ConfirmDialog from '@/components/admin/ConfirmDialog'
+import MiniSpinner from '@/components/admin/MiniSpinner'
+import MiniLoadingOverlay from '@/components/admin/MiniLoadingOverlay'
 
 const productSchema = z.object({
   title: z.string().trim().min(2, 'Product name must be at least 2 characters').max(140, 'Product name must be 140 characters or less'),
@@ -23,6 +26,7 @@ const productSchema = z.object({
   condition: z.enum(['new', 'open_box', 'refurbished', 'custom']),
   custom_condition: z.string().max(80, 'Condition must be 80 characters or less'),
   warranty_info: z.string().max(300, 'Warranty note must be 300 characters or less'),
+  pss_available: z.boolean(),
   description: z.string().max(10000, 'Description is too long'),
 }).superRefine((values, context) => {
   if (values.condition === 'custom' && values.custom_condition.trim().length < 2) {
@@ -56,7 +60,7 @@ function getSpecSuggestions(categoryName: string) {
   return ['Color', 'Compatibility', 'Dimensions', 'Weight']
 }
 
-export default function ProductCreateForm({ categories, brands }: { categories: ProductOption[]; brands: ProductOption[] }) {
+export default function ProductCreateForm({ categories, brands, mode = 'admin', vendorId, vendorColor }: { categories: ProductOption[]; brands: ProductOption[]; mode?: 'admin' | 'vendor'; vendorId?: string; vendorColor?: string }) {
   const router = useRouter()
   const supabase = useMemo(() => createClient(), [])
   const { toast, showToast, dismissToast } = useAdminToast()
@@ -69,15 +73,18 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
   const [mediaError, setMediaError] = useState('')
   const [specs, setSpecs] = useState<Array<{ key: string; value: string }>>([])
   const [publishing, setPublishing] = useState(false)
+  const [confirmPublish, setConfirmPublish] = useState(false)
+  const [pendingPublishValues, setPendingPublishValues] = useState<ProductValues | null>(null)
   const [uploadProgress, setUploadProgress] = useState(0)
   const { register, control, setValue, handleSubmit, formState: { errors, isSubmitting } } = useForm<ProductValues>({
     resolver: zodResolver(productSchema),
-    defaultValues: { title: '', slug: '', brand_id: '', category_id: '', price: '', compare_at_price: '', stock_quantity: '0', condition: 'new', custom_condition: '', warranty_info: '', description: '' },
+    defaultValues: { title: '', slug: '', brand_id: '', category_id: '', price: '', compare_at_price: '', stock_quantity: '0', condition: 'new', custom_condition: '', warranty_info: '', pss_available: false, description: '' },
   })
   const categoryId = useWatch({ control, name: 'category_id' })
   const condition = useWatch({ control, name: 'condition' })
   const selectedCategory = categories.find((category) => category.id === categoryId)?.name || ''
   const specSuggestions = getSpecSuggestions(selectedCategory)
+  const actionColor = mode === 'vendor' && vendorColor && /^#[\da-f]{6}$/i.test(vendorColor) ? vendorColor : '#1d4ed8'
 
   useEffect(() => () => previewUrls.current.forEach((url) => URL.revokeObjectURL(url)), [])
   useEffect(() => {
@@ -181,7 +188,7 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
       setUploadProgress(94)
 
       const { data: product, error: productError } = await supabase.from('products').insert({
-        vendor_id: null,
+        vendor_id: mode === 'vendor' ? vendorId : null,
         title: values.title.trim(),
         slug: values.slug.trim(),
         brand_id: values.brand_id || null,
@@ -192,9 +199,10 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
         condition: values.condition,
         custom_condition: values.condition === 'custom' ? values.custom_condition.trim() : null,
         warranty_info: values.warranty_info.trim() || null,
+        pss_available: values.pss_available,
         description: values.description.trim(),
         specifications: Object.fromEntries(specEntries.map(({ key, value }) => [key, value])),
-        status: 'draft',
+        status: mode === 'vendor' && publish ? 'pending' : 'draft',
         video_url: uploadedVideo?.url || null,
         video_storage_path: uploadedVideo?.path || null,
       }).select('id').single()
@@ -212,7 +220,7 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
         if (imagesError) throw new Error(imagesError.message)
       }
 
-      if (publish) {
+      if (publish && mode === 'admin') {
         const { error: publishError } = await supabase.from('products').update({
           status: 'approved',
           approved_by: user.id,
@@ -223,9 +231,11 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
       }
       setUploadProgress(100)
 
-      const successMessage = publish ? 'Product published to the marketplace.' : 'Product saved as a draft.'
+      const successMessage = mode === 'vendor'
+        ? publish ? 'Product submitted for super admin review.' : 'Product saved as a draft.'
+        : publish ? 'Product published to the marketplace.' : 'Product saved as a draft.'
       window.dispatchEvent(new CustomEvent('techware:admin-toast', { detail: { type: 'success', message: successMessage } }))
-      router.push(`/super-admin/products/${product.id}`)
+      router.push(mode === 'vendor' ? `/vendor/dashboard/products/${product.id}` : `/super-admin/products/${product.id}`)
       router.refresh()
     } catch (error) {
       if (createdProductId) await supabase.from('products').delete().eq('id', createdProductId)
@@ -240,7 +250,21 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
   }
 
   function submitWithStatus(publish: boolean) {
-    void handleSubmit((values) => createProduct(values, publish))()
+    void handleSubmit((values) => {
+      if (publish && mode === 'admin') {
+        setPendingPublishValues(values)
+        setConfirmPublish(true)
+        return
+      }
+      return createProduct(values, publish)
+    })()
+  }
+
+  async function confirmAndPublish() {
+    if (!pendingPublishValues) return
+    await createProduct(pendingPublishValues, true)
+    setConfirmPublish(false)
+    setPendingPublishValues(null)
   }
 
   const categoryOptions: CustomSelectOption[] = categories.map((item) => ({ value: item.id, label: item.name }))
@@ -248,8 +272,8 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
 
   return <>
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div><Link href="/super-admin/products" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700"><ArrowLeft size={16} />Products</Link><p className="mt-3 text-xs font-semibold uppercase tracking-wider text-blue-600">Catalog management</p><h2 className="mt-1 text-2xl font-black text-[#0b1b3f]">Add product</h2><p className="mt-2 text-sm text-slate-500">Create a Techware marketplace listing with product details and media.</p></div>
-      <div className="flex gap-2"><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(false)} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><Save size={15} />Save draft</button><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-sm font-bold text-white shadow-sm hover:bg-blue-800 disabled:opacity-50"><UploadCloud size={15} />{publishing ? 'Publishing…' : 'Publish product'}</button></div>
+      <div><Link href={mode === 'vendor' ? '/vendor/dashboard/products' : '/super-admin/products'} className="inline-flex items-center gap-2 text-sm font-semibold" style={{ color: actionColor }}><ArrowLeft size={16} />Products</Link><p className="mt-3 text-xs font-semibold uppercase tracking-wider" style={{ color: actionColor }}>{mode === 'vendor' ? 'Vendor catalog' : 'Catalog management'}</p><h2 className="mt-1 text-2xl font-black text-[#0b1b3f]">Add product</h2><p className="mt-2 text-sm text-slate-500">{mode === 'vendor' ? 'Submit your listing to Techware for review before it appears in the marketplace.' : 'Create a Techware marketplace listing with product details and media.'}</p></div>
+      <div className="flex gap-2"><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(false)} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">{isSubmitting && !publishing ? <MiniSpinner size={15}/> : <Save size={15} />}Save draft</button><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(true)} style={{ backgroundColor: actionColor }} className="inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold text-white shadow-sm disabled:opacity-50">{publishing ? <MiniSpinner size={15}/> : <UploadCloud size={15} />}{publishing ? (mode === 'vendor' ? 'Submitting…' : 'Publishing…') : (mode === 'vendor' ? 'Submit for review' : 'Publish product')}</button></div>
     </div>
     <form onSubmit={handleSubmit((values) => createProduct(values, false))} className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
       <section className="space-y-5">
@@ -265,6 +289,7 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
             <label className="text-xs font-bold text-slate-600">Stock quantity *<input {...register('stock_quantity')} type="number" min="0" step="1" className={fieldClass} />{errors.stock_quantity && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.stock_quantity.message}</span>}</label>
             <label className="text-xs font-bold text-slate-600">Condition *<div className="mt-1.5"><Controller control={control} name="condition" render={({ field }) => <CustomSelect ariaLabel="Product condition" value={field.value} onValueChange={(value) => { field.onChange(value); if (value !== 'custom') setValue('custom_condition', '') }} triggerClassName="h-11" options={[{ value: 'new', label: 'New' }, { value: 'open_box', label: 'Open box' }, { value: 'refurbished', label: 'Refurbished' }, { value: 'custom', label: 'Custom condition…' }]} />}/></div>{condition === 'custom' && <><input {...register('custom_condition')} maxLength={80} placeholder="Describe this condition, e.g. Like new" className={fieldClass}/>{errors.custom_condition && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.custom_condition.message}</span>}</>}</label>
             <label className="text-xs font-bold text-slate-600 sm:col-span-2">Warranty note<input {...register('warranty_info')} maxLength={300} placeholder="e.g. 12-month vendor warranty" className={fieldClass} />{errors.warranty_info && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.warranty_info.message}</span>}</label>
+            <label className="sm:col-span-2 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700"><input {...register('pss_available')} type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-700"/><span><span className="block font-bold text-slate-800">PSS (Pay Small Small) installments available</span><span className="mt-1 block leading-5 text-slate-500">Customers can pay in installments for this product. One-time payment remains available.</span></span></label>
             <label className="text-xs font-bold text-slate-600 sm:col-span-2">Description<textarea {...register('description')} rows={6} maxLength={10000} placeholder="Describe the product, its condition, and what is included." className={textAreaClass} />{errors.description && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{errors.description.message}</span>}</label>
           </div>
         </div>
@@ -292,9 +317,11 @@ export default function ProductCreateForm({ categories, brands }: { categories: 
         {mediaError && <p role="alert" className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">{mediaError}</p>}
         <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-5 text-blue-900"><p className="font-bold">Publishing</p><p className="mt-1 text-blue-800/75">Published products appear in the marketplace immediately. Save as a draft to finish later.</p></div>
         {isSubmitting && <div role="status" className="rounded-xl border border-blue-100 bg-white p-3"><div className="flex items-center justify-between text-[11px] font-semibold text-slate-600"><span>{publishing ? 'Publishing product' : 'Saving draft'}</span><span>{uploadProgress}%</span></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-blue-50"><div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${uploadProgress}%` }} /></div></div>}
-        <div className="grid grid-cols-2 gap-2"><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(false)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><Save size={14}/>Save draft</button><button type="button" disabled={isSubmitting} onClick={() => submitWithStatus(true)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"><UploadCloud size={14}/>{publishing ? 'Publishing…' : 'Publish'}</button></div>
+        <div className="grid grid-cols-2 gap-2"><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(false)} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">{isSubmitting && !publishing ? <MiniSpinner size={14}/> : <Save size={14}/>}Save draft</button><button type="button" disabled={isSubmitting || publishing} onClick={() => submitWithStatus(true)} style={{ backgroundColor: actionColor }} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold text-white disabled:opacity-50">{publishing ? <MiniSpinner size={14}/> : <UploadCloud size={14}/>} {publishing ? (mode === 'vendor' ? 'Submitting…' : 'Publishing…') : (mode === 'vendor' ? 'Submit for review' : 'Publish')}</button></div>
       </aside>
     </form>
     <AdminToast toast={toast} onDismiss={dismissToast}/>
+    <ConfirmDialog open={confirmPublish} title={`Publish ${pendingPublishValues?.title || 'this product'}?`} message="This product will be published to the marketplace and visible to customers as soon as it is saved." confirmLabel="Publish product" loadingLabel="Publishing…" confirmClassName="bg-blue-700 hover:bg-blue-800" loading={publishing} onCancel={() => { if (!publishing) { setConfirmPublish(false); setPendingPublishValues(null) } }} onConfirm={() => void confirmAndPublish()} />
+    {(isSubmitting || publishing) && <MiniLoadingOverlay message={publishing ? 'Publishing product…' : 'Saving product…'} progress={uploadProgress}/ >}
   </>
 }
