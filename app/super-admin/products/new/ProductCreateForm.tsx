@@ -220,6 +220,23 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
         if (imagesError) throw new Error(imagesError.message)
       }
 
+      let reviewEmailWarning = ''
+      if (publish && mode === 'vendor') {
+        try {
+          const response = await fetch('/api/vendor/products/review-email', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ productId: product.id }),
+          })
+          if (!response.ok) {
+            const payload = await response.json().catch(() => null) as { error?: string } | null
+            reviewEmailWarning = payload?.error || 'The super admin email notification could not be sent.'
+          }
+        } catch {
+          reviewEmailWarning = 'The super admin email notification could not be sent.'
+        }
+      }
+
       if (publish && mode === 'admin') {
         const { error: publishError } = await supabase.from('products').update({
           status: 'approved',
@@ -234,7 +251,9 @@ export default function ProductCreateForm({ categories, brands, mode = 'admin', 
       const successMessage = mode === 'vendor'
         ? publish ? 'Product submitted for super admin review.' : 'Product saved as a draft.'
         : publish ? 'Product published to the marketplace.' : 'Product saved as a draft.'
-      window.dispatchEvent(new CustomEvent('techware:admin-toast', { detail: { type: 'success', message: successMessage } }))
+      window.dispatchEvent(new CustomEvent('techware:admin-toast', { detail: reviewEmailWarning
+        ? { type: 'error', message: `Product submitted, but the admin email failed: ${reviewEmailWarning}` }
+        : { type: 'success', message: successMessage } }))
       router.push(mode === 'vendor' ? `/vendor/dashboard/products/${product.id}` : `/super-admin/products/${product.id}`)
       router.refresh()
     } catch (error) {

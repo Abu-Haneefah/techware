@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Save } from 'lucide-react'
 import MiniSpinner from '@/components/admin/MiniSpinner'
 import { createClient } from '@/lib/supabase/client'
+import { normalizeNigerianPhone } from '@/lib/phone'
 import AdminToast from '@/components/admin/AdminToast'
 import { useAdminToast } from '@/components/admin/useAdminToast'
 
@@ -31,7 +32,7 @@ export default function VendorSettingsForm({ vendor }: { vendor: SettingsValues 
     setSaving(true)
     const { error } = await supabase.from('vendors').update({
       store_name: values.store_name.trim(), tagline: values.tagline.trim() || null,
-      whatsapp_phone: values.whatsapp_phone.trim(), logo_url: values.logo_url.trim() || null,
+      whatsapp_phone: normalizeNigerianPhone(values.whatsapp_phone), logo_url: values.logo_url.trim() || null,
       brand_color: values.brand_color,
     }).eq('id', vendor.id)
     setSaving(false)

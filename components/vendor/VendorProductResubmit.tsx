@@ -22,6 +22,7 @@ export default function VendorProductResubmit({ productId, productName, brandCol
       rejection_reason: null,
       approved_by: null,
       approved_at: null,
+      admin_review_email_sent_at: null,
       updated_at: new Date().toISOString(),
     }).eq('id', productId).eq('status', 'rejected').select('id').maybeSingle()
     setSaving(false)
@@ -34,7 +35,21 @@ export default function VendorProductResubmit({ productId, productName, brandCol
       return
     }
     setConfirmOpen(false)
-    showToast('success', 'Product resubmitted for review.')
+    let emailWarning = ''
+    try {
+      const response = await fetch('/api/vendor/products/review-email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ productId }),
+      })
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: string } | null
+        emailWarning = payload?.error || 'Admin email notification could not be sent.'
+      }
+    } catch {
+      emailWarning = 'Admin email notification could not be sent.'
+    }
+    showToast(emailWarning ? 'error' : 'success', emailWarning ? `Product resubmitted, but email failed: ${emailWarning}` : 'Product resubmitted for review.')
     router.refresh()
   }
 

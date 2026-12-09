@@ -8,6 +8,7 @@ import { Controller } from 'react-hook-form'
 import { Camera, Save } from 'lucide-react'
 import MiniSpinner from '@/components/admin/MiniSpinner'
 import { createClient } from '@/lib/supabase/client'
+import { normalizeNigerianPhone } from '@/lib/phone'
 import CustomSelect from '@/components/ui/CustomSelect'
 import AdminToast from '@/components/admin/AdminToast'
 import { useAdminToast } from '@/components/admin/useAdminToast'
@@ -131,7 +132,8 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
         setSaveError(findAddressError.message)
         return
       }
-      const address = { recipient: values.fullName, phone: values.phone, street: values.street, city: values.city, state: values.state, country: 'Nigeria', is_default: true }
+      const phone = normalizeNigerianPhone(values.phone)
+      const address = { recipient: values.fullName, phone, street: values.street, city: values.city, state: values.state, country: 'Nigeria', is_default: true }
       const addressResult = existingAddress
         ? await supabase.from('addresses').update(address).eq('id', existingAddress.id)
         : await supabase.from('addresses').insert({ ...address, user_id: userId, label: 'Home' })
@@ -143,7 +145,7 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
 
     const { error } = await supabase.from('profiles').update({
       full_name: values.fullName,
-      phone: values.phone || null,
+      phone: phone || null,
       gender: values.gender || null,
       avatar_url: avatarUrl,
     }).eq('id', userId)
@@ -152,7 +154,7 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
       return
     }
 
-    onSaved({ full_name: values.fullName, avatar_url: avatarUrl, phone: values.phone || null, gender: values.gender || null })
+    onSaved({ full_name: values.fullName, avatar_url: avatarUrl, phone: phone || null, gender: values.gender || null })
     setSelectedImage(null)
     showToast('success', 'Your profile was updated successfully.')
     } catch (error) {

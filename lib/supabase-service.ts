@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client'
+import { normalizeNigerianPhone } from '@/lib/phone'
 import type { ProductCardData } from '@/components/ui/ProductCard'
 
 export interface LiveProduct extends ProductCardData {
@@ -266,7 +267,7 @@ export async function submitVendorApplication(formData: {
   const fullName = `${formData.firstName.trim()} ${formData.lastName.trim()}`
   const { error: profileError } = await supabase.from('profiles').update({
     full_name: fullName,
-    phone: formData.phone.trim(),
+    phone: normalizeNigerianPhone(formData.phone),
     gender: formData.gender,
   }).eq('id', user.id)
   if (profileError) throw new Error(`Could not update your account profile: ${profileError.message}`)
@@ -277,7 +278,7 @@ export async function submitVendorApplication(formData: {
     status: 'pending',
     step_progress: 3,
     tagline: formData.tagline.trim() || formData.categories.join(' · '),
-    whatsapp_phone: formData.businessPhone.trim(),
+    whatsapp_phone: normalizeNigerianPhone(formData.businessPhone),
     logo_url: formData.logoUrl || null,
     brand_color: formData.brandColor,
   }
@@ -299,7 +300,7 @@ export async function submitVendorApplication(formData: {
     supabase.from('vendor_personal_details').upsert({
       vendor_id: vendorId,
       full_name: fullName,
-      phone: formData.phone.trim(),
+      phone: normalizeNigerianPhone(formData.phone),
       email: formData.email,
       address: formData.businessAddress?.trim() || `${formData.city}, ${formData.state}`.trim(),
       gender: formData.gender,
@@ -309,13 +310,13 @@ export async function submitVendorApplication(formData: {
     supabase.from('vendor_companies').upsert({
       vendor_id: vendorId,
       company_name: formData.companyName.trim(),
-      cac_number: formData.cacNumber.trim(),
+      cac_number: formData.cacNumber.trim() || null,
       business_type: formData.businessType,
       address: formData.businessAddress.trim(),
       city: formData.city.trim(),
       state: formData.state,
       email: formData.businessEmail.trim(),
-      phone: formData.businessPhone.trim(),
+      phone: normalizeNigerianPhone(formData.businessPhone),
       categories: formData.categories,
     }, { onConflict: 'vendor_id' }),
   ])
@@ -385,6 +386,10 @@ export async function createLiveOrder(input: CreateOrderInput): Promise<{
   error?: string
 }> {
   const supabase = createClient()
+  const deliveryAddress = {
+    ...input.deliveryAddress,
+    phone: normalizeNigerianPhone(input.deliveryAddress.phone),
+  }
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) throw new Error('Sign in to your Techware account before placing an order.')
   const orderRef = `TW-${Math.floor(100000 + Math.random() * 900000)}`
@@ -420,7 +425,7 @@ export async function createLiveOrder(input: CreateOrderInput): Promise<{
           payment_status: 'pending',
           payment_provider: 'whatsapp',
           payment_reference: orderRef,
-          delivery_address: input.deliveryAddress,
+          delivery_address: deliveryAddress,
           notes: input.notes || `Delivery: ${input.deliveryOption.label}`,
         })
         .select('id')
@@ -456,7 +461,7 @@ export async function createLiveOrder(input: CreateOrderInput): Promise<{
     orderId,
     orderReference: orderRef,
     createdAt: new Date().toISOString(),
-    deliveryAddress: input.deliveryAddress,
+    deliveryAddress,
     deliveryOption: input.deliveryOption,
     paymentMethod: input.paymentMethod,
     items: orderItems,
@@ -474,10 +479,10 @@ export async function createLiveOrder(input: CreateOrderInput): Promise<{
       .in('id', vendorIds)
       .eq('status', 'approved')
     orderSummary.vendorContacts = (vendors || [])
-      .map((vendor) => ({ id: vendor.id, name: vendor.store_name, phone: vendor.whatsapp_phone || '' }))
+      .map((vendor) => ({ id: vendor.id, name: vendor.store_name, phone: normalizeNigerianPhone(vendor.whatsapp_phone || '') }))
   }
   if (orderItems.some((item) => !item.vendorId)) {
-    orderSummary.vendorContacts = [...(orderSummary.vendorContacts || []), { id: 'techware', name: 'Techware', phone: '2349069115484' }]
+    orderSummary.vendorContacts = [...(orderSummary.vendorContacts || []), { id: 'techware', name: 'Techware', phone: normalizeNigerianPhone('09069115484') }]
   }
 
   // Persist locally for immediate customer access & receipt retention
