@@ -239,6 +239,14 @@ export default function VendorDashboardLayout({
                   </div>
                   <Link
                     role="menuitem"
+                    href="/account"
+                    onClick={() => setProfileOpen(false)}
+                    className="block rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                  >
+                    Switch to customer dashboard
+                  </Link>
+                  <Link
+                    role="menuitem"
                     href="/vendor/dashboard/settings"
                     onClick={() => setProfileOpen(false)}
                     className="block rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
