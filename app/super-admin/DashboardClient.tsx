@@ -37,6 +37,8 @@ import { useAdminToast } from "@/components/admin/useAdminToast";
 import CustomSelect from "@/components/ui/CustomSelect";
 import CategoryCollectionManager from "./CategoryCollectionManager";
 import VendorReviewPanel from "./VendorReviewPanel";
+import PlatformSettingsPanel from "./PlatformSettingsPanel";
+import type { SiteSettings } from "@/lib/site-settings";
 
 type Section =
   | "overview"
@@ -344,10 +346,17 @@ export default function SuperAdminDashboard() {
   const [reviewingVendor, setReviewingVendor] = useState<Vendor | null>(null);
   const [lowStockThreshold, setLowStockThreshold] = useState(5);
 
-  useEffect(() => {
-    const saved = Number(window.localStorage.getItem("techware-admin-low-stock-threshold"));
-    if (Number.isInteger(saved) && saved >= 1 && saved <= 100) setLowStockThreshold(saved);
+  const receiveSiteSettings = useCallback((settings: SiteSettings) => {
+    setLowStockThreshold(settings.low_stock_threshold);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void supabase.from("site_settings").select("low_stock_threshold").eq("id", 1).maybeSingle().then(({ data }) => {
+      if (active && data?.low_stock_threshold) setLowStockThreshold(data.low_stock_threshold);
+    });
+    return () => { active = false; };
+  }, [supabase]);
 
   const loadData = useCallback(async () => {
     try {
@@ -1504,44 +1513,11 @@ export default function SuperAdminDashboard() {
                 <CategoryCollectionManager onToast={showToast} />
               )}
               {section === "settings" && (
-                <section className="max-w-3xl rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_4px_20px_rgba(15,35,75,.035)]">
-                  <h3 className="font-extrabold text-[#0b1b3f]">
-                    Platform settings
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Current marketplace configuration
-                  </p>
-                  <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4">
-                    <label htmlFor="low-stock-threshold" className="block text-sm font-bold text-[#0b1b3f]">Low stock alert</label>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">Show marketplace products in the Overview low stock list when their inventory reaches this quantity. Saved in this browser.</p>
-                    <div className="mt-3 flex items-center gap-3">
-                      <input id="low-stock-threshold" type="number" min={1} max={100} value={lowStockThreshold} onChange={(event) => {
-                        const value = Number(event.target.value);
-                        if (Number.isInteger(value) && value >= 1 && value <= 100) {
-                          setLowStockThreshold(value);
-                          window.localStorage.setItem("techware-admin-low-stock-threshold", String(value));
-                        }
-                      }} className="h-10 w-24 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700" />
-                      <span className="text-xs text-slate-500">units or fewer</span>
-                    </div>
-                  </div>
-                  <div className="mt-5 divide-y divide-slate-100">
-                    {[
-                      ["Currency", "NGN · amounts stored in kobo"],
-                      ["Payment flow", "WhatsApp chat with the product vendor"],
-                      ["Product approval", "Super admin review required"],
-                    ].map(([label, value]) => (
-                      <div
-                        key={label}
-                        className="flex flex-wrap justify-between gap-2 py-3 text-xs"
-                      >
-                        <span className="text-slate-500">{label}</span>
-                        <b className="text-slate-700">{value}</b>
-                      </div>
-                    ))}
-                  </div>
-                  <Link href="/super-admin/profile" className="mt-5 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">Manage admin profile <ArrowUpRight size={14}/></Link>
-                </section>
+                <div className="max-w-3xl space-y-5">
+                  <div><h3 className="font-extrabold text-[#0b1b3f]">Marketplace settings</h3><p className="mt-1 text-xs text-slate-400">Manage customer-facing details and admin inventory alerts.</p></div>
+                  <PlatformSettingsPanel onSaved={receiveSiteSettings}/>
+                  <Link href="/super-admin/profile" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">Manage admin profile <ArrowUpRight size={14}/></Link>
+                </div>
               )}
 
               {section === "products" && (

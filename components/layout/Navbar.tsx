@@ -10,6 +10,7 @@ import AdminToast from "@/components/admin/AdminToast";
 import { useAdminToast } from "@/components/admin/useAdminToast";
 import NotificationBell from "@/components/notifications/NotificationBell";
 import SignInPromptModal from '@/components/account/SignInPromptModal'
+import { DEFAULT_SITE_SETTINGS, type SiteSettings, whatsappDigits } from '@/lib/site-settings'
 import {
   Search,
   ShoppingBag,
@@ -87,7 +88,7 @@ function mapMarketplaceUser(user: AuthUser): MarketplaceUser {
   };
 }
 
-export default function Navbar() {
+export default function Navbar({ settings = DEFAULT_SITE_SETTINGS }: { settings?: SiteSettings }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileDropdown, setMobileDropdown] = useState<string | null>(null);
@@ -236,18 +237,16 @@ export default function Navbar() {
   async function orderWithTechware() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { setShowOrderSignIn(true); return }
-    window.location.href = 'https://wa.me/2349069115484'
+    window.location.href = `https://wa.me/${whatsappDigits(settings.support_whatsapp)}`
   }
 
   return (
     <>
       {/* Top announcement bar */}
-      <div className="bg-tw-navy text-white text-xs md:text-sm py-2 px-4 text-center">
-        <span>🇳🇬 Free delivery on orders over ₦250,000 · </span>
-        <button type="button" onClick={() => void orderWithTechware()} className="text-tw-green font-semibold hover:underline">
-          Order on WhatsApp: +234 906 911 5484
-        </button>
-      </div>
+      {(settings.announcement_enabled || settings.support_whatsapp) && <div className="bg-tw-navy text-white text-xs md:text-sm py-2 px-4 text-center">
+        {settings.announcement_enabled && settings.announcement_text && <span>🇳🇬 {settings.announcement_text}{settings.support_whatsapp ? ' · ' : ''}</span>}
+        {settings.support_whatsapp && <button type="button" onClick={() => void orderWithTechware()} className="text-tw-green font-semibold hover:underline">Chat with Techware on WhatsApp</button>}
+      </div>}
 
       {/* Main Navbar */}
       <nav

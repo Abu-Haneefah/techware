@@ -125,6 +125,7 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
     }
 
     const supabase = createClient()
+    const phone = normalizeNigerianPhone(values.phone)
     const addressStarted = Boolean(values.street || values.city || values.state)
     if (addressStarted) {
       const { data: existingAddress, error: findAddressError } = await supabase.from('addresses').select('id').eq('user_id', userId).eq('is_default', true).maybeSingle()
@@ -132,7 +133,6 @@ export default function ProfileQuickEdit({ userId, initialName, initialEmail, in
         setSaveError(findAddressError.message)
         return
       }
-      const phone = normalizeNigerianPhone(values.phone)
       const address = { recipient: values.fullName, phone, street: values.street, city: values.city, state: values.state, country: 'Nigeria', is_default: true }
       const addressResult = existingAddress
         ? await supabase.from('addresses').update(address).eq('id', existingAddress.id)

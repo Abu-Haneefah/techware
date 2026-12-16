@@ -2,10 +2,12 @@
 
 import { useState } from 'react'
 import CustomSelect from '@/components/ui/CustomSelect'
+import { useSiteSettings } from '@/components/layout/SiteSettingsContext'
 
 export default function ContactForm() {
   const [status, setStatus] = useState<'idle' | 'opened'>('idle')
   const [subject, setSubject] = useState('')
+  const { support_email: supportEmail } = useSiteSettings()
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -14,7 +16,7 @@ export default function ContactForm() {
     const email = String(values.get('email') || '')
     const message = String(values.get('message') || '')
     const body = `Name: ${fullName}\nEmail: ${email}\nSubject: ${subject}\n\n${message}`
-    window.location.href = `mailto:techware9ja@gmail.com?subject=${encodeURIComponent(`Techware contact: ${subject || 'General inquiry'}`)}&body=${encodeURIComponent(body)}`
+    window.location.href = `mailto:${supportEmail}?subject=${encodeURIComponent(`Techware contact: ${subject || 'General inquiry'}`)}&body=${encodeURIComponent(body)}`
     setStatus('opened')
   }
 
@@ -27,7 +29,7 @@ export default function ContactForm() {
           </svg>
         </div>
         <h3 className="font-bold text-tw-navy text-lg">Email draft opened</h3>
-        <p className="text-sm text-gray-500">Send the message from your email app to reach techware9ja@gmail.com.</p>
+        <p className="text-sm text-gray-500">Send the message from your email app to reach {supportEmail}.</p>
         <button
           type="button"
           onClick={() => setStatus('idle')}

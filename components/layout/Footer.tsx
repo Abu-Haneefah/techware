@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Mail, Phone, MapPin, Facebook, Instagram, Twitter, Youtube, ExternalLink, Shield, Truck, Award, Clock } from 'lucide-react'
+import { DEFAULT_SITE_SETTINGS, type SiteSettings, whatsappDigits } from '@/lib/site-settings'
 
 const SHOP_LINKS = [
   { label: 'Laptops', href: '/category/laptops' },
@@ -41,7 +42,7 @@ const SOCIAL_LINKS = [
   { icon: Youtube, href: '#', label: 'YouTube' },
 ]
 
-export default function Footer() {
+export default function Footer({ settings = DEFAULT_SITE_SETTINGS }: { settings?: SiteSettings }) {
   const year = new Date().getFullYear()
 
   return (
@@ -94,20 +95,20 @@ export default function Footer() {
             {/* Contact */}
             <div className="space-y-2">
               <a
-                href="https://wa.me/2349069115484"
+                href={`https://wa.me/${whatsappDigits(settings.support_whatsapp)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 text-sm text-tw-green hover:text-tw-green-light transition-colors duration-150"
               >
                 <Phone size={15} />
-                +234 906 911 5484 (WhatsApp)
+                {settings.support_whatsapp} (WhatsApp)
               </a>
               <a
-                href="mailto:techware9ja@gmail.com"
+                href={`mailto:${settings.support_email}`}
                 className="flex items-center gap-2 text-sm text-white/70 hover:text-white transition-colors duration-150"
               >
                 <Mail size={15} />
-                techware9ja@gmail.com
+                {settings.support_email}
               </a>
               <div className="flex items-start gap-2 text-sm text-white/60">
                 <MapPin size={15} className="mt-0.5 flex-shrink-0" />
