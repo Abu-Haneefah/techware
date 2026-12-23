@@ -16,6 +16,7 @@ import {
   Eye,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   MessageCircle,
   PackageCheck,
@@ -39,6 +40,7 @@ import CategoryCollectionManager from "./CategoryCollectionManager";
 import VendorReviewPanel from "./VendorReviewPanel";
 import PlatformSettingsPanel from "./PlatformSettingsPanel";
 import type { SiteSettings } from "@/lib/site-settings";
+import Announcements from "@/components/admin/Announcements";
 import Logs from "@/components/admin/Logs";
 
 type Section =
@@ -51,6 +53,7 @@ type Section =
   | "vendors"
   | "customers"
   | "quality"
+  | "announcements"
   | "settings"
   | "logs";
 type Profile = {
@@ -163,6 +166,7 @@ const navItems: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: "categories", label: "Categories & Collections", icon: Database },
   { id: "vendors", label: "Vendors", icon: Store },
   { id: "customers", label: "Customers", icon: Users },
+  { id: "announcements", label: "Announcements", icon: Megaphone },
   { id: "settings", label: "Settings", icon: Database },
   { id: "logs", label: "Logs", icon: ShieldCheck },
 ];
@@ -336,7 +340,7 @@ export default function SuperAdminDashboard() {
   const [section, setSection] = useState<Section>(() => {
     const requested = searchParams.get("section");
     return requested &&
-      ["categories", "vendors", "customers", "settings", "logs"].includes(requested)
+      ["categories", "vendors", "customers", "announcements", "settings", "logs"].includes(requested)
       ? (requested as Section)
       : "overview";
   });
@@ -440,7 +444,7 @@ export default function SuperAdminDashboard() {
     const requested = searchParams.get("section");
     if (
       requested &&
-      ["categories", "vendors", "customers", "settings", "logs"].includes(requested)
+      ["categories", "vendors", "customers", "announcements", "settings", "logs"].includes(requested)
     ) {
       setSection(requested as Section);
     } else if (!requested) {
@@ -1528,6 +1532,8 @@ export default function SuperAdminDashboard() {
                   <Link href="/super-admin/profile" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">Manage admin profile <ArrowUpRight size={14}/></Link>
                 </div>
               )}
+
+              {section === "announcements" && <Announcements search={search} />}
 
               {section === "logs" && <Logs search={search} />}
 
