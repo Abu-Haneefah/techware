@@ -40,6 +40,13 @@ export default function SuperAdminLoginPage() {
       return
     }
 
+    void fetch('/api/logs/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ event: 'sign_in', method: 'password' }),
+    }).catch(() => undefined)
+
     window.sessionStorage.setItem('techware-admin-auth-toast', 'signed_in')
     router.replace('/super-admin')
     router.refresh()

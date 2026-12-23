@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/client'
+﻿import { createClient } from '@/lib/supabase/client'
 import { normalizeNigerianPhone } from '@/lib/phone'
 import type { ProductCardData } from '@/components/ui/ProductCard'
 
@@ -503,5 +503,45 @@ export async function createLiveOrder(input: CreateOrderInput): Promise<{
     savedToSupabase,
   }
 }
+
+/**
+ * Log an action to the system logs table.
+ * This should be called after important admin actions.
+ */
+export async function logAction({
+  supabase,
+  level,
+  category,
+  message,
+  relatedEntityType,
+  relatedEntityId,
+  ipAddress,
+  userAgent,
+}: {
+  supabase: ReturnType<typeof createClient>
+  level: 'debug' | 'info' | 'warning' | 'error' | 'critical'
+  category: string
+  message: string
+  userId?: string
+  relatedEntityType?: string
+  relatedEntityId?: string
+  ipAddress?: string
+  userAgent?: string
+}) {
+  const { error } = await supabase.rpc('log_system_event', {
+    p_level: level,
+    p_category: category,
+    p_message: message,
+    p_related_entity_type: relatedEntityType || null,
+    p_related_entity_id: relatedEntityId || null,
+    p_ip_address: ipAddress || null,
+    p_user_agent: userAgent || null,
+  })
+  if (error) {
+    console.warn('Could not write system log:', error.message)
+  }
+}
+
+
 
 

@@ -39,6 +39,7 @@ import CategoryCollectionManager from "./CategoryCollectionManager";
 import VendorReviewPanel from "./VendorReviewPanel";
 import PlatformSettingsPanel from "./PlatformSettingsPanel";
 import type { SiteSettings } from "@/lib/site-settings";
+import Logs from "@/components/admin/Logs";
 
 type Section =
   | "overview"
@@ -50,7 +51,8 @@ type Section =
   | "vendors"
   | "customers"
   | "quality"
-  | "settings";
+  | "settings"
+  | "logs";
 type Profile = {
   id: string;
   full_name: string | null;
@@ -136,6 +138,7 @@ type DashboardData = {
     products: number;
     orders: number;
     modelProducts: number;
+    logs: number;
   };
 };
 
@@ -151,6 +154,7 @@ const emptyData: DashboardData = {
     products: 0,
     orders: 0,
     modelProducts: 0,
+    logs: 0,
   },
 };
 const navItems: { id: Section; label: string; icon: LucideIcon }[] = [
@@ -160,6 +164,7 @@ const navItems: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: "vendors", label: "Vendors", icon: Store },
   { id: "customers", label: "Customers", icon: Users },
   { id: "settings", label: "Settings", icon: Database },
+  { id: "logs", label: "Logs", icon: ShieldCheck },
 ];
 
 const formatNaira = (kobo: number) =>
@@ -189,6 +194,7 @@ async function fetchDashboardData(
     productCount,
     orderCount,
     modelProductCount,
+    logCount,
   ] = await Promise.all([
     supabase
       .from("profiles")
@@ -232,6 +238,7 @@ async function fetchDashboardData(
       .from("products")
       .select("id", { count: "exact", head: true })
       .not("model_3d_path", "is", null),
+    supabase.from("system_logs").select("*", { count: "exact", head: true }),
   ]);
   const failed = [
     profiles,
@@ -244,6 +251,7 @@ async function fetchDashboardData(
     productCount,
     orderCount,
     modelProductCount,
+    logCount,
   ].find((result) => result.error);
   if (failed?.error) throw new Error(failed.error.message);
   return {
@@ -258,6 +266,7 @@ async function fetchDashboardData(
       products: productCount.count || 0,
       orders: orderCount.count || 0,
       modelProducts: modelProductCount.count || 0,
+      logs: logCount.count || 0,
     },
   };
 }
@@ -327,7 +336,7 @@ export default function SuperAdminDashboard() {
   const [section, setSection] = useState<Section>(() => {
     const requested = searchParams.get("section");
     return requested &&
-      ["categories", "vendors", "customers", "settings"].includes(requested)
+      ["categories", "vendors", "customers", "settings", "logs"].includes(requested)
       ? (requested as Section)
       : "overview";
   });
@@ -431,7 +440,7 @@ export default function SuperAdminDashboard() {
     const requested = searchParams.get("section");
     if (
       requested &&
-      ["categories", "vendors", "customers", "settings"].includes(requested)
+      ["categories", "vendors", "customers", "settings", "logs"].includes(requested)
     ) {
       setSection(requested as Section);
     } else if (!requested) {
@@ -1519,6 +1528,8 @@ export default function SuperAdminDashboard() {
                   <Link href="/super-admin/profile" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50">Manage admin profile <ArrowUpRight size={14}/></Link>
                 </div>
               )}
+
+              {section === "logs" && <Logs search={search} />}
 
               {section === "products" && (
                 <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_4px_20px_rgba(15,35,75,.035)]">
